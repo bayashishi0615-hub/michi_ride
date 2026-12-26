@@ -1,13 +1,76 @@
 /* ===== 便利機能 ===== */
 /* 心拍計・ケイデンスセンサー（標準Bluetooth） */
 const SN={hr:{v:null,t:0,svc:0x180d,ch:0x2a37,n:'心拍計'},cad:{v:null,t:0,svc:0x1816,ch:0x2a5b,n:'ケイデンスセンサー'}};
-async function senConnect(k){const s=SN[k];if(s.on){s.stop=1;s.dev.gatt.disconnect();return}if(PREVIEW)return ask('この画面ではBluetoothを使えません','公開したページをAndroidのChromeで開くと使えます。');
-  try{if(!s.dev){s.dev=await navigator.bluetooth.requestDevice({filters:[{services:[s.svc]}]});s.dev.addEventListener('gattserverdisconnected',()=>{s.on=false;s.v=null;devList();if(!s.stop)senRetry(k,0)})}s.stop=0;await senOpen(k)}catch(e){if(e.name!=='NotFoundError')ask('接続できませんでした',`${s.n}を身につけるか動かして起こし、ほかのアプリとの接続を切ってから、もう一度お試しください。`)}devList()}
-async function senOpen(k){const s=SN[k],g=await s.dev.gatt.connect(),c=await(await g.getPrimaryService(s.svc)).getCharacteristic(s.ch);if(!s.bound){s.bound=1}c.addEventListener('characteristicvaluechanged',e=>(k==='hr'?hrData:cadData)(e.target.value));await c.startNotifications();s.on=true;devList()}
-async function senRetry(k,n){const s=SN[k];if(n>8||s.on||s.stop)return;await new Promise(r=>setTimeout(r,2000+n*1500));try{await senOpen(k)}catch(_){senRetry(k,n+1)}}
-const hrData=v=>{const s=SN.hr;s.v=v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1);s.t=clock.now};
-const cadData=v=>{const s=SN.cad,f=v.getUint8(0);if(!(f&2))return;const o=1+(f&1?6:0),r=v.getUint16(o,true),t=v.getUint16(o+2,true);if(s.r!=null){const dr=(r-s.r)&65535,dt=(t-s.e)&65535;if(dt&&dr<20){s.v=dr/dt*61440;s.t=clock.now}else if(clock.now-s.t>2.5)s.v=0}s.r=r;s.e=t};
-const senVal=k=>{const s=SN[k];return s.on&&s.v!=null&&clock.now-s.t<6?s.v:null};
+function sensorReset(s){
+  if(s.listener)s.channel?.removeEventListener('characteristicvaluechanged',s.listener);
+  s.listener=null;s.channel=null;s.on=false;s.v=null;s.r=null;s.e=null;s.t=0;
+}
+async function senConnect(k){
+  const s=SN[k];
+  if(s.busy)return;
+  clearTimeout(s.retry);
+  if(s.on){s.stop=true;sensorReset(s);s.dev.gatt.disconnect();s.dev=null;devList();return}
+  if(PREVIEW)return ask('Bluetoothを利用できません','Android またはパソコンの Chrome で直接開いてください。');
+  s.stop=false;s.busy=true;
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[s.svc]}]});
+    s.dev=dev;
+    dev.addEventListener('gattserverdisconnected',()=>{
+      if(s.dev!==dev)return;
+      sensorReset(s);devList();if(!s.stop)senRetry(k,0);
+    });
+    await senOpen(k);
+  }catch(e){
+    s.stop=true;sensorReset(s);s.dev?.gatt.disconnect();s.dev=null;
+    if(e.name!=='NotFoundError')ask('接続できませんでした',s.n+'を起動し、ほかのアプリとの接続を切ってからお試しください。');
+  }finally{s.busy=false;devList()}
+}
+async function senOpen(k){
+  const s=SN[k],dev=s.dev,g=await dev.gatt.connect();
+  const c=await(await g.getPrimaryService(s.svc)).getCharacteristic(s.ch);
+  if(s.stop||s.dev!==dev)return;
+  sensorReset(s);s.channel=c;
+  s.listener=e=>{if(s.channel===c)(k==='hr'?hrData:cadData)(e.target.value)};
+  c.addEventListener('characteristicvaluechanged',s.listener);
+  await c.startNotifications();
+  if(g.connected&&s.channel===c){s.on=true;devList()}
+}
+function senRetry(k,n){
+  const s=SN[k];
+  clearTimeout(s.retry);
+  if(n>=6||s.on||s.stop)return;
+  s.retry=setTimeout(async()=>{
+    if(s.stop||s.on||s.busy||!s.dev)return;
+    s.busy=true;
+    try{await senOpen(k)}catch(_){sensorReset(s);senRetry(k,n+1)}
+    finally{s.busy=false;devList()}
+  },2000+n*1500);
+}
+function hrData(v){
+  if(v.byteLength<2)return;
+  const f=v.getUint8(0),wide=f&1;
+  if(wide&&v.byteLength<3)return;
+  const bpm=wide?v.getUint16(1,true):v.getUint8(1);
+  SN.hr.v=(f&6)===4||!bpm||bpm>300?null:bpm;
+  SN.hr.t=performance.now();
+}
+function cadData(v){
+  if(v.byteLength<1)return;
+  const s=SN.cad,f=v.getUint8(0),o=1+(f&1?6:0);
+  if(!(f&2)||v.byteLength<o+4)return;
+  const r=v.getUint16(o,true),t=v.getUint16(o+2,true),now=performance.now();
+  if(s.r!=null&&now-s.lastPacket<6000){
+    const dr=(r-s.r)&65535,dt=(t-s.e)&65535,cad=dr/dt*61440;
+    if(dt&&dr&&dr<20&&cad<300){s.v=cad;s.t=now}
+    else if(now-s.t>2500)s.v=0;
+  }else s.v=null;
+  s.r=r;s.e=t;s.lastPacket=now;
+}
+function senVal(k){
+  const s=SN[k];
+  if(!s.on||s.v==null||performance.now()-s.t>=6000)return null;
+  return k==='cad'&&performance.now()-s.t>2500?0:s.v;
+}
 function devList(){const L=[['トレーナー',TR.on?TR.name:'',()=>trainerClick()],...['hr','cad'].map(k=>[SN[k].n,SN[k].on?SN[k].dev.name||'接続中':'',()=>senConnect(k)])];$('devs').replaceChildren(...L.map(([n,s,f])=>{const d=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');d.className='dev';t.textContent=n+(s?'：'+s:'');b.className=s?'ghost':'pri';b.textContent=s?'切断':'接続';b.onclick=async()=>{b.disabled=true;await f();b.disabled=false;devList()};d.append(t,b);return d}))}
 /* ミニマップ（進行方向が上） */
 function minimap(){const c=$('mini'),d=Math.min(2,devicePixelRatio),w=c.clientWidth;if(!w)return;if(c.width!==w*d){c.width=c.height=w*d}const g=c.getContext('2d'),a=at(app.s,minimap.o||(minimap.o={})),k=w/2/230;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,w);g.save();g.beginPath();g.arc(w/2,w/2,w/2-1,0,7);g.clip();g.fillStyle='rgba(255,255,255,.9)';g.fillRect(0,0,w,w);g.translate(w/2,w*.62);g.rotate(-Math.atan2(a.dx,-a.dz));g.scale(k,k);g.lineJoin=g.lineCap='round';
@@ -20,18 +83,119 @@ let cyT=null;function cyclo(){if(!FPV.value&&cyT)return;if(!cyT){cyT=tex(cv(200,
 function climbs(){const L=[];let i=0;while(i<C.n-1){let j=i,top=i;while(j<C.n-1){j++;if(C.y[j]>C.y[top])top=j;if(C.y[top]-C.y[j]>4||C.s[j]-C.s[top]>160)break}const h=C.y[top]-C.y[i],l=C.s[top]-C.s[i];if(l>250&&h/l>.03&&h>12){L.push({s:C.s[i],l,g:h/l*100});i=top}else i+=8}return C.cl=L}
 function advise(){const L=C.cl||climbs(),c=L.find(c=>!c.d&&app.s>c.s-130&&app.s<c.s+60);if(c&&app.t>6&&app.t-(app.ann||-9)>5){c.d=1;app.ann=app.t;toast(`この先 ${c.l>=1000?(c.l/1000).toFixed(1)+' km':Math.round(c.l/10)*10+' m'} の上り　平均${c.g.toFixed(0)}%`)}
   const m=LMK.find(l=>!l.seen&&l.d<320&&Math.abs(app.s-l.s)<170);if(m&&app.t-(app.ann||-9)>5){m.seen=1;app.ann=app.t;toast(m.n)}}
-/* 記録 */
-const hist=()=>store.get('hist',[]);
-function addHist(r){store.set('hist',[r,...hist()].slice(0,300))}
-function history_(){const h=hist(),w=Date.now()-6048e5,S=l=>l.reduce((a,r)=>[a[0]+r.km,a[1]+r.t,a[2]+r.up,a[3]+1],[0,0,0,0]),b=(t,s)=>`<div class="board sum"><b>${t}</b><div class="big3"><span>${s[0].toFixed(1)}<small>km</small></span><span>${fmt(s[1])}<small>時間</small></span><span>${Math.round(s[2]).toLocaleString()}<small>m 上昇</small></span></div></div>`;
-  $('histc').innerHTML=h.length?b('この7日間',S(h.filter(r=>r.d>w)))+b(`これまで ${h.length}回`,S(h))+h.slice(0,60).map(r=>{const d=new Date(r.d);return`<div class="hr"><div><b>${esc(r.name)}</b><small>${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}${r.full?'　完走':''}</small></div><span>${r.km.toFixed(1)} km</span><span>${fmt(r.t)}</span><span>${r.w|0} W${r.hr?`<small>${r.hr|0} bpm</small>`:''}</span></div>`}).join('')+'<div class="row"><button class="ghost" id="bkup">バックアップを保存</button><button class="ghost" id="rest">バックアップから戻す</button></div>':'<p class="note">まだ記録がありません。1回走ると、ここに距離や時間がたまっていきます。</p><div class="row"><button class="ghost" id="rest">バックアップから戻す</button></div>';
-  if($('bkup'))$('bkup').onclick=()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('michi.'))o[k]=localStorage.getItem(k)}save(new Blob([JSON.stringify(o)],{type:'application/json'}),'michi-ride-backup.json')};
-  $('rest').onclick=()=>pick('.json,application/json',async f=>{try{const o=JSON.parse(await f.text()),k=Object.keys(o).filter(k=>k.startsWith('michi.')&&typeof o[k]==='string');if(!k.length)throw 0;ask('バックアップから戻しますか？','今の記録、ライドポイント、設定は、バックアップの内容に置き換わります。',[['やめる'],['戻す',()=>{k.forEach(q=>localStorage.setItem(q,o[q]));location.reload()},'pri']])}catch(_){ask('読み込めませんでした','みちライドで保存したバックアップファイルを選んでください。')}})}
+/* 記録。おためしで実機の保存枠を消費しない。旧版の記録は集計から分ける。 */
+const hist=()=>[...store.get('hist',[]),...store.get('hist.demo',[])].sort((a,b)=>b.d-a.d);
+function addHist(r){
+  const key=r.source==='demo'?'hist.demo':'hist';
+  return store.set(key,[r,...store.get(key,[])].slice(0,300));
+}
+function history_(){
+  const all=hist(),real=all.filter(r=>r.source==='trainer'),week=Date.now()-6048e5;
+  const sum=(title,list)=>{
+    const s=list.reduce((a,r)=>[a[0]+r.km,a[1]+r.t,a[2]+r.up],[0,0,0]);
+    return '<div class="board sum"><b>'+title+' ・ '+list.length+'回</b><div class="big3"><span>'+s[0].toFixed(1)+'<small>km</small></span><span>'+fmt(s[1])+'<small>時間</small></span><span>'+Math.round(s[2]).toLocaleString()+'<small>m 上昇</small></span></div></div>';
+  };
+  const row=r=>{
+    const d=new Date(r.d);
+    return '<div class="hr"><div style="overflow-wrap:anywhere"><b>'+esc(r.name)+'</b><small>'+d.toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+(r.full?'　完走':'')+'</small></div><span>'+r.km.toFixed(1)+' km</span><span>'+fmt(r.t)+'</span><span>'+Math.round(r.w)+' W'+(r.hr?'<small>'+Math.round(r.hr)+' bpm</small>':'')+'</span></div>';
+  };
+  const block=(title,list,open=false)=>list.length?'<details '+(open?'open':'')+'><summary style="cursor:pointer;padding:12px 0;font-weight:700">'+title+' ・ '+list.length+'回</summary>'+list.map(row).join('')+'</details>':'';
+  $('histc').innerHTML=(real.length?sum('実機の直近7日間',real.filter(r=>r.d>week))+sum('実機の保存記録',real):'<p class="note">実機の走行記録はまだありません。</p>')+
+    '<p class="note" id="storageNote" role="status"></p><div class="row"><button class="ghost" id="bkup">バックアップを保存</button><button class="ghost" id="rest">バックアップから戻す</button></div>'+
+    '<p class="note">体重・心拍・コース・愛車写真などを含むファイルです。共有せず保管してください。</p>'+
+    block('実機',real,true)+block('体験走行・おためし（集計外）',all.filter(r=>r.source==='demo'),!real.length)+
+    block('旧版（機器不明・集計外）',all.filter(r=>!r.source||r.source==='legacy'))+
+    '<div class="row"><button class="ghost" style="color:#9d2a16" id="eraseRideData">この端末のデータを削除</button></div>';
+  $('storageNote').textContent=store.status();
+  store.flush().then(()=>{if($('storageNote'))$('storageNote').textContent=store.status()});
+  $('bkup').onclick=()=>save(new Blob([store.backup()],{type:'application/json'}),'michi-ride-backup.json');
+  const replace=async entries=>{
+    if(await store.replace(entries))location.reload();
+    else ask('変更を完了できませんでした','別のタブを閉じ、保存領域を確認してください。');
+  };
+  $('rest').onclick=()=>pick('.json,application/json',async f=>{
+    try{
+      if(f.size>store.maxBytes)throw Error();
+      const entries=store.parse(await f.text());
+      if(entries.has('scan')){
+        const image=await loadImg(entries.get('scan').src);
+        if(!image.width||!image.height||image.width>1024||image.height>1024)throw Error();
+      }
+      ask('バックアップから戻しますか？','現在の記録、ポイント、コース、写真、設定をすべて置き換えます。自分で保存したファイルだけを使ってください。',
+        [['戻す',()=>replace(entries)],['やめる',null,'pri']]);
+    }catch(_){ask('読み込めませんでした','みちライドで保存した有効なバックアップを選んでください。上限は48 MBです。')}
+  });
+  $('eraseRideData').onclick=()=>ask('端末のデータを削除しますか？','このブラウザのみちライドの記録、設定、コース、写真、ポイントが消えます。元に戻せません。ダウンロード済みのファイルは残ります。',[['すべて削除',()=>replace(new Map())],['やめる',null,'pri']]);
+}
 function save(b,n){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3)}
 function pick(ac,f){const i=document.createElement('input');i.type='file';i.accept=ac;i.onchange=()=>i.files[0]&&f(i.files[0]);i.click()}
 /* 写真 */
-async function photo(){ren.render(scene,cam);const s=ren.domElement,c=cv(s.width,s.height),g=c.getContext('2d');g.drawImage(s,0,0);const u=Math.min(c.width,c.height)/100,a=at(app.s);g.fillStyle='#0b4da2';g.fillRect(0,c.height-13*u,c.width,13*u);g.fillStyle='#fff';g.font=`900 ${4.8*u}px 'Zen Kaku Gothic New',sans-serif`;g.textBaseline='middle';g.fillText(C.name,4*u,c.height-8.6*u);g.font=`700 ${3.4*u}px 'Zen Kaku Gothic New',sans-serif`;g.fillText(`${(app.s/1000).toFixed(1)} km　標高 ${Math.round(a.y)} m　${fmt(app.t)}`,4*u,c.height-3.6*u);g.textAlign='right';g.fillText('みちライド　地形・写真：国土地理院',c.width-4*u,c.height-3.6*u);
-  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92)),f=new File([b],'michi-ride.jpg',{type:'image/jpeg'});if(window.top!==window)return toast('公開したページで保存できます');try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name==='AbortError')return}save(b,'michi-ride.jpg')}
+async function photo(){
+  try{
+    ren.render(scene,cam);
+    const s=ren.domElement,c=cv(s.width,s.height),g=c.getContext('2d');
+    g.drawImage(s,0,0);
+    const u=Math.min(c.width,c.height)/100,a=at(app.s);
+    const label=(text,weight,size,bottom)=>{
+      g.font=weight+' '+size*u+'px "Zen Kaku Gothic New",sans-serif';
+      g.fillText(text,4*u,c.height-bottom*u,c.width-8*u);
+    };
+    g.fillStyle='#0b4da2';g.fillRect(0,c.height-19*u,c.width,19*u);
+    g.fillStyle='#fff';g.textBaseline='middle';
+    label('みちライド　'+C.name,900,4.2,15.5);
+    label((app.s/1000).toFixed(2)+' km　標高 '+Math.round(a.y)+' m　'+fmt(app.t),700,3.4,10.5);
+    label('国土地理院 地理院タイル・国土交通省 PLATEAU（加工）',500,2.6,6.3);
+    label('© OpenStreetMap contributors · openstreetmap.org/copyright',500,2.6,2.7);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+    if(!b)throw Error('photo');
+    const f=new File([b],'michi-ride.jpg',{type:'image/jpeg'});
+    if(window.top!==window)return toast('公開したページで保存できます');
+    try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});return}}
+    catch(e){if(e.name==='AbortError')return}
+    save(b,'michi-ride.jpg');
+  }catch(_){toast('写真を保存できませんでした。空き容量を確認してください。')}
+}
 /* GPX */
-function gpxIn(){pick('.gpx,application/gpx+xml,application/octet-stream,text/xml',async f=>{try{const x=new DOMParser().parseFromString(await f.text(),'text/xml');let n=[...x.getElementsByTagName('trkpt')];if(n.length<2)n=[...x.getElementsByTagName('rtept')];const p=n.map(e=>[+e.getAttribute('lat'),+e.getAttribute('lon'),+(e.getElementsByTagName('ele')[0]?.textContent)]).filter(q=>isFinite(q[0])&&isFinite(q[1]));if(p.length<2)throw 0;const k=Math.max(1,Math.ceil(p.length/4000)),l=p.filter((_,i)=>i%k===0||i===p.length-1),jp=l.every(q=>q[0]>20&&q[0]<46&&q[1]>122&&q[1]<154),el=!jp&&l.every(q=>isFinite(q[2]));if(!jp&&!el)return ask('このGPXは使えません','日本の外のコースは、標高つきのGPXだけ走れます。');
-    const name=(x.getElementsByTagName('name')[0]?.textContent||f.name.replace(/\.gpx$/i,'')).slice(0,30),d={id:'g'+Date.now().toString(36),name,note:'GPXから読み込んだコース',hw:3.1,ll:l.map(q=>[+q[0].toFixed(5),+q[1].toFixed(5)]),...(el?{eles:l.map(q=>q[2])}:{})};store.set('courses',[d,...store.get('courses',[])].slice(0,12));closeAll();openCourse(d)}catch(_){ask('GPXを読み込めませんでした','トラックかルートが入ったGPXファイルを選んでください。')}})}
+function gpxCourse(text,filename,online){
+  if(/<!DOCTYPE|<!ENTITY/i.test(text))throw Error('xml');
+  const x=new DOMParser().parseFromString(text,'application/xml');
+  if(x.documentElement.localName!=='gpx'||x.getElementsByTagName('parsererror').length)throw Error('xml');
+  let track=x.getElementsByTagNameNS('*','trkpt');
+  if(track.length<2)track=x.getElementsByTagNameNS('*','rtept');
+  if(track.length<2||track.length>100000)throw Error('size');
+  const num=s=>s?.trim()?Number(s):NaN;
+  const k=Math.ceil(track.length/4000),ll=[],ele=[];let complete=true;
+  for(let i=0;i<track.length;i++){
+    const e=track[i],a=num(e.getAttribute('lat')),b=num(e.getAttribute('lon'));
+    if(!(Math.abs(a)<=85&&Math.abs(b)<=180))throw Error('location');
+    const height=num(e.getElementsByTagNameNS('*','ele')[0]?.textContent);
+    if(!(height>=-500&&height<=9000))complete=false;
+    if(i%k&&i!==track.length-1)continue;
+    ll.push([+a.toFixed(5),+b.toFixed(5)]);
+    ele.push(height);
+  }
+  const jp=ll.every(([a,b])=>a>20&&a<46&&b>122&&b<154);
+  const name=(x.getElementsByTagNameNS('*','name')[0]?.textContent?.trim()||filename.replace(/\.gpx$/i,'')).slice(0,30);
+  const d={id:'g'+Date.now().toString(36),name,note:'GPXから読み込んだコース',hw:3.1,ll};
+  if(complete)d.eles=ele;
+  else if(!online||!jp)throw Error('height');
+  if(!store.validCourse(d))throw Error('distance');
+  return d;
+}
+function gpxIn(){
+  pick('.gpx,application/gpx+xml,application/octet-stream,text/xml',async f=>{
+    try{
+      if(f.size>8*1024*1024)throw Error('size');
+      const xml=await f.text(),online=betaOnline()&&LIVE;
+      const d=gpxCourse(xml,f.name,online);
+      const use=()=>{
+        if(!store.set('courses',[d,...store.get('courses',[])].slice(0,12)))return;
+        closeAll();openCourse(d);
+      };
+      if(online)ask('経路の周辺情報を取得しますか？','地形や建物などを表示するため、経路の座標や周辺の範囲を外部の地図サービス等へ送信します。GPXファイル自体は送信しません。',[['読み込む',use],['やめる',null,'pri']]);
+      else use();
+    }catch(e){
+      ask('GPXを読み込めませんでした',e.message==='height'?'外部通信を利用しないときや日本国外のコースでは、全地点の標高が入ったGPXが必要です。':'有効な位置情報を含むGPXを選んでください。目安は150 m〜120 km、最大8 MB・10万地点です。');
+    }
+  });
+}

@@ -88,6 +88,36 @@ function humanGeo(P){return geo('hum'+JSON.stringify([P.saddle,P.bar,P.bb]),()=>
   const sf=blend([cone([0,.043,.036],[0,.043,.115],.034,.036),cone([0,.043,.115],[.002,.03,.225],.036,.0245),cone([-.018,.031,.168],[.02,.031,.176],.027,.026),cone([0,.06,.045],[0,.108,.043],.0345,.033)],.03),shoe=solid((x,y,z)=>smax(sf(x,y,z),-y,.006),[-.06,-.012,-.01],[.06,.125,.27],.0062);attr(shoe,'color',3,(x,y,z)=>y<.012?[.025,.025,.03]:z<.016?[.05,.05,.055]:[1,1,1]);const boa=join([rod([0,.074,.118],[0,.083,.122],.0085,.0085,14)]);
   return{temple,hip,sh,hd,lg,body,head,helm,strap,lens,hands,thigh,calf,shoe,boa}})}
 const WG={r:null,f:null};
+// Geometry shared by the default bike and its ghost stays cached. A scanned
+// bike is transient, including its frame projection and human pose meshes.
+function disposeRider(old){
+  if(!old?.root)return;
+  scene.remove(old.root);
+  const keep=new Set(Object.values(SM)), materials=new Set(),geometry=new Set(),textures=new Set();
+  old.root.traverse(o=>{
+    if(o.geometry)geometry.add(o.geometry);
+    if(o.material&&!keep.has(o.material))materials.add(o.material);
+  });
+  for(const m of materials){if(m.map)textures.add(m.map);m.dispose()}
+  for(const t of textures)t.dispose();
+  const baseParts='parts'+JSON.stringify(BASE);
+  const baseHuman='hum'+JSON.stringify([BASE.saddle,BASE.bar,BASE.bb]);
+  for(const key of GEO.keys()){
+    if((key.startsWith('parts')&&key!==baseParts)||
+       (key.startsWith('hum')&&key!==baseHuman)||
+       (key.startsWith('fr')&&key!=='fr0'))GEO.delete(key);
+  }
+  // Walk only the small geometry containers, never Three's typed buffers.
+  function shared(o){
+    if(o?.isBufferGeometry){geometry.delete(o);return}
+    if(o&&typeof o==='object'&&(Array.isArray(o)||Object.getPrototypeOf(o)===Object.prototype))
+      for(const v of Object.values(o))shared(v);
+  }
+  for(const x of GEO.values())shared(x);
+  shared(WG);
+  for(const g of geometry)g.dispose();
+  old.root.clear();
+}
 function makeRider({jersey='white',frame='white',scan=null,ghost=false}){
   const root=new THREE.Group,bike=new THREE.Group,body=new THREE.Group,P={...BASE,...(scan?.pts||{})},J=JERSEY[jersey]||JERSEY.white;root.add(bike,body);
   const mk=(g,m,to=bike,sh=1)=>{const q=new THREE.Mesh(g,m);q.castShadow=!!sh&&!ghost;to.add(q);return q},V=(k,x=0)=>[x,P[k][1],P[k][0]];

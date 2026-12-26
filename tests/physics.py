@@ -1,0 +1,53 @@
+"""Use the game's own terrain sampler and physics step. Requires Pillow and Node 20+."""
+from pathlib import Path
+from PIL import Image
+import tempfile, subprocess
+src=Path(__file__).resolve().parents[1]/'src'
+def read(name):return (src/(name+'.js')).read_text(encoding='utf-8')
+program="""
+const fs=require('node:fs'),assert=require('node:assert/strict'),betaOnline=()=>false;
+const clock={now:0},o1={},o2={},V={an:[]},ui={gems(){}},store={set(){}},senVal=()=>null,advise=()=>{},toast=()=>{},finish=()=>app.st='done',own={gems:0},TR={on:false},app={},set={weight:65,bike:8.5,ap:1};
+let watts=200, pauses=0;
+const $=id=>({value:watts}),savePlace=()=>{},pauseRide=()=>{app.paused=true;app.pw=0;pauses++};
+""" + read('world').split('const scene=new THREE.Scene')[0] + '\n'+next(l for l in read('real').splitlines() if l.startswith('function tangents('))+'\n'+read('physics')+'\nfunction physics(dt){'+read('app').split('function physics(dt){')[1].split('function notifyRide()')[0]+"""
+for(const k of ['d10','d14'])B[k]=decodeDem({data:fs.readFileSync(k)});
+function reset(source='demo'){
+ Object.assign(app,{st:'ride',source,paused:false,remainder:0,sv:0,log:[],idle:0,t:0,kj:0,s:0,v:0,up:0,next:1000})
+}
+(async()=>{
+ const path=JSON.parse(fs.readFileSync('route.json'));
+ await makeCourse('nihondaira','n',path,2.5);
+ console.log('course',C.len,C.up,Math.max(...C.tg));
+ assert(C.len>4800&&C.len<4900&&C.up>290&&C.up<296);
+ for(watts of [80,100,150,200,250,300]){
+   reset();while(app.st==='ride'&&app.t<7200)advanceTicks(app,1/30,physics,assert.fail);
+   console.log(watts,'W',app.t.toFixed(2),'s',app.s.toFixed(2),'m',app.kj.toFixed(2),'kJ');
+   assert.equal(app.st,'done');assert(Math.abs(app.kj-watts*app.t/1000)<1e-6);
+ }
+ reset('trainer');watts=200;
+ for(let i=0;i<600;i++)advanceTicks(app,1/60,physics,assert.fail);
+ assert.equal(app.s,0);assert.equal(app.t,0);assert.equal(app.kj,0);assert.equal(pauses,1);
+ reset('trainer');TR.on=true;TR.fresh=()=>false;
+ advanceTicks(app,.1,physics,assert.fail);assert.equal(app.t,0);assert.equal(pauses,2);
+ reset();advanceTicks(app,3.2,physics,pauseRide);assert.equal(pauses,3);assert.equal(app.t,0);
+ C.y.fill(0);C.tg.fill(0);
+ let ref;
+ for(const fps of [5,10,30,60,120]){
+   reset();for(let i=0;i<fps*60;i++)advanceTicks(app,1/fps,physics,assert.fail);
+   console.log(fps,'fps',app.t.toFixed(3),app.s.toFixed(3),app.kj.toFixed(3));
+   assert(Math.abs(app.t-60)<1e-7);assert(Math.abs(app.kj-12)<1e-7);
+   ref??=app.s;assert.equal(app.s,ref)
+ }
+ reset();watts=0;for(let i=0;i<600;i++)physics(TICK);assert.equal(app.s,0);assert.equal(app.kj,0);
+ reset();watts=200;C.len=1e6;C.s[C.n-1]=C.len;
+ for(let i=0;i<3600*5;i++)advanceTicks(app,.2,physics,assert.fail);
+ assert(Math.abs(app.t-3600)<1e-6);assert(Math.abs(app.kj-720)<1e-6);
+ console.log('1h simulated time, 5 fps:',app.log.length,'samples. PASS')
+})()
+"""
+with tempfile.TemporaryDirectory() as t:
+ d=Path(t)
+ for n in ['d10','d14']:(d/n).write_bytes(Image.open(src/(n+'.png')).convert('RGBA').tobytes())
+ (d/'route.json').write_bytes((src/'route.json').read_bytes())
+ (d/'run.cjs').write_text(program,encoding='utf8')
+ subprocess.run(['node','run.cjs'],cwd=d,check=True)

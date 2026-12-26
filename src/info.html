@@ -1,0 +1,108 @@
+<style>
+#home{gap:12px;padding-bottom:max(30px,env(safe-area-inset-bottom));overflow:auto}
+.top h1{white-space:nowrap;font-size:clamp(17px,4vw,22px);padding:8px 12px}.top button{padding:0 10px}
+.top .board small{font-size:11px;padding-left:6px;font-weight:700;color:#fff6bc}
+#sheet{flex-shrink:0;box-shadow:0 4px 28px #0c264336}
+#mapSwitch{float:right;background:#eef5fc;color:var(--b);min-height:30px;padding:3px 9px;font-size:12px;border-radius:20px}
+#mapSwitch:after{content:' ›'}#cnote{clear:both;padding-top:3px}#cname{overflow-wrap:anywhere}
+#sheet .in{padding:10px 16px 14px}
+#sheet .row button{padding:0 9px;font-size:16px}
+#boot,#info{background:#071f3caa;position:fixed;inset:0;z-index:11;display:grid;place-items:center;padding:16px;overflow:auto}
+#boot>div,#info>div{padding:22px;background:white;width:min(100%,490px);border-radius:16px;max-height:90dvh;overflow:auto}
+#info .hd{position:sticky;top:-22px;background:white;padding:14px 0;margin:-10px 0 6px}
+#info h3{color:var(--b);margin:18px 0 4px}#info p,#info ol{font-size:15px;margin:6px 0 12px}#info ol{padding-left:23px}
+#info summary{font-weight:700;cursor:pointer;padding:12px 0}#info details{border-top:1px solid #d8e0ea}#info pre{white-space:pre-wrap;font-size:12px}
+#bootHint{margin:12px 0;white-space:pre-line}
+#boot progress{width:100%;height:9px;accent-color:var(--b)}
+#btState{margin-top:8px;color:#324f66;font-size:13px;overflow-wrap:anywhere}
+#btState[data-level=ok]{color:#116542}#btState[data-level=error],#loadResult{color:#a32b17}
+#rmode{font:700 12px/1.5 sans-serif;margin-top:6px;max-width:170px;grid-column:1/-1;color:#ffeda2}
+#attr{font:500 11px/1.3 sans-serif;background:#09294ad9;padding:3px 7px;border-radius:4px;max-width:100%;right:0;bottom:0;text-align:center}
+#attr a{color:white}#hud:not([hidden])~#attr{font-size:10px;padding:1px 5px}#hud .strip{bottom:max(17px,env(safe-area-inset-bottom))}
+#dlg>div{max-height:94dvh;overflow:auto}#dp{white-space:pre-line}#dlg h3{margin-top:0}
+#sheet button:disabled{cursor:wait}
+#onlinePref{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#mini{top:calc(max(12px,env(safe-area-inset-top)) + 157px)}
+#leaf{min-height:85px;overflow:auto}
+#mapv{overflow:auto}#mapv .mb{flex:none}
+#privacyHint{font-size:13px;color:#3b556a;margin:8px 0}
+#info a,#sets a,#mapv .mb a{color:#094999}
+#sheet #ride{flex:2}
+#rideLogo{font-size:12px;letter-spacing:1px;color:var(--b);font-weight:900}
+#info .row button,.linkbtn{font-size:15px}
+#info .pick{display:block;border-radius:10px;background:#eff5fa;padding:10px;margin:10px 0}
+#info .pick input{width:19px;height:19px;vertical-align:middle;accent-color:var(--b)}
+.linkbtn{color:var(--b);text-decoration:underline;padding:0 4px}
+#attr button{min-height:0;font:inherit;color:white;padding:0;text-decoration:underline}
+@media (max-width:450px){.top{gap:5px}.top button{padding:0 8px;font-size:14px}.top h1{padding:9px 10px}.nums{font-size:23px;padding:10px 12px;gap:2px 11px}.nums .p{font-size:48px}#rmode{font-size:11px;max-width:110px}#mini{top:148px;width:75px;height:75px}.ctl{gap:4px}.ctl button{padding:0 8px;font-size:14px}.ln{font-size:15px}#eta{font-size:12px}.go{min-height:48px}#attr{font-size:10px}#attr .extra{display:none}#res .big{font-size:24px}.hr{font-size:15px;gap:5px}.big3{font-size:22px}}
+@media (max-height:540px) and (orientation:landscape){#home{gap:3px;padding-top:5px;padding-bottom:22px}#sheet{width:min(64%,456px)}#sheet .in{padding:5px 12px}#hprof{height:22px}#cname{font-size:20px}.facts{font-size:21px}#sheet .row{margin-top:4px}.go{min-height:44px}#sheet #btState{margin-top:2px}#mini{top:142px;width:60px;height:60px}#hud .nums{font-size:20px}#hud .nums .p{font-size:38px}#prof{height:26px}#hud .strip{padding:4px 10px}#hud #rmode{font-size:11px}#mapv .hd{padding:3px 12px}#mapv .mb{padding:4px 12px}#mapv .row{margin-top:4px}}
+@media (max-height:360px){#hprof,#mini{display:none}#sheet .in{padding:3px 10px}.facts{margin:2px 0}.top{height:44px}}
+</style>
+<div id="boot" role="status"><div>
+<div id="rideLogo">みちライド　／　無料β 1</div>
+<h2 id="bootTitle">日本平の道を準備中</h2>
+<p id="bootHint">描画機能を確認しています。</p>
+<progress id="bootProgress" max="100" value="5"></progress>
+<div class="row" id="bootButtons" hidden><button class="pri" id="tryBoot">再試行</button><button class="ghost" id="lightBoot">軽量版で開く</button></div>
+<button class="linkbtn" id="bootInfo">動作環境・お問い合わせ</button></div></div>
+<div id="info" hidden role="dialog" aria-modal="true" aria-labelledby="infoTitle" style="z-index:13"><div>
+<div class="hd"><h2 id="infoTitle">はじめての方へ</h2><button class="ghost" id="aboutClose">閉じる</button></div>
+<p>みちライド 無料β 1　登録不要・課金なし</p>
+<ol><li><b>機器なし</b>なら「体験走行」を押して、画面下の出力を動かします。体験の記録は実走と分けて保存します。</li>
+<li><b>機器あり</b>なら他の接続アプリを閉じ、機器を起こして「機器を接続」。出力を受信してから走り始めます。</li>
+<li>「道を選ぶ」から短い平坦練習も選べます。走行を止めるときは「停止」を押してください。</li></ol>
+<label class="pick"><input id="allowMap" type="checkbox"> <b>外部地図を利用する</b>（任意）<br>実際の建物や信号の表示、地図検索のため、経路の一部・検索語などを外部に送ります。オフでは内蔵の日本平を簡易的な街並みで走れます。変更時は再読み込みします。</label>
+<button id="acceptInfo" class="pri" style="width:100%">この設定で閉じる</button>
+<details><summary>対応環境と接続の注意</summary>
+<p>WebGL 2 が使えるブラウザで開きます。機器接続には HTTPS と Web Bluetooth が必要です。Android または Windows の Chrome でページを直接開いてください。iPhone の Safari は体験走行用です。</p>
+<p>FTMS の Indoor Bike Data または Cycling Power で出力を送る機器、心拍計、ケイデンスセンサーを想定しています。Wahoo KICKR CORE を含め機種別の動作確認は未完了です。ANT+ 単独接続には対応しません。</p>
+<p>初期状態は出力の読み取りのみです。FTMS 負荷制御は実機検証用です。停止時は制御の終了を試みますが、画面ロックや通信断の後は負荷が残ることがあります。異常時は運動を中止し、機器の説明書に従ってください。</p>
+</details>
+<details id="policy"><summary>プライバシーポリシー</summary>
+<p>配布者　bayashishi0615-hub（2026年12月27日版）</p>
+<p>速度計算と記録のため、体重、走行距離、出力、平均心拍、コース座標、愛車の加工写真、設定などをこのブラウザに保存します。Bluetooth の機器名とセンサー値は接続・表示に使います。開発者がこれらを収集するサーバーや広告・解析機能はありません。</p>
+<p>同じ端末・ブラウザの利用者は記録を閲覧できる場合があります。保存期間は削除やブラウザ側の消去までです。実機（旧版を含む）と体験の履歴をそれぞれ直近300件、最大12コースを保持します。「記録」からバックアップとデータの削除ができます。バックアップ、写真、TCX には個人情報や位置が含まれる場合があります。共有先にご注意ください。</p>
+<p>ページの配信元 GitHub Pages にはアクセス時に IP アドレスなどが伝わります。外部地図をオンにすると、地形・住所検索に国土地理院、建物に PLATEAU、沿道情報に Overpass（private.coffee、overpass-api.de）、経路探索に routing.openstreetmap.de、現地天気を選んだ場合は Open-Meteo を利用します。地図・3D 用の追加ライブラリを jsDelivr から取得します。</p>
+<p>各サービスに IP アドレスや必要な検索語、地点、経路周辺の座標・タイル番号が伝わり、各提供者の方針でログに残る場合があります。GPX ファイル本体はアップロードしませんが、経路から地点が推測できます。外部地図をオフにすると再読み込み後の地図通信を停止します。送信済みログは削除されません。</p>
+</details>
+<details><summary>利用規約</summary>
+<p>本作は室内専用の無料試験版です。コース、標高、速度、走行記録はシミュレーションであり、屋外の経路案内や医療判断には使えません。利用者は使用する機器の説明書と周囲の安全を確認し、利用権限のある写真や経路だけを読み込んでください。</p>
+<p>不具合や仕様変更、外部サービス停止による機能の中断やデータ消失の可能性があります。重要な記録はバックアップしてください。ポイントに金銭価値はなく、購入や換金はできません。</p>
+</details>
+<details><summary>地図・写真・ライセンス</summary>
+<p><a target="_blank" rel="noopener" href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院 地理院タイル</a>の標高、全国最新写真、標準地図、最適化ベクトルタイルを加工して作成。内蔵の日本平の地形・写真を含みます。</p>
+<p>データソース：Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）。対象地域では GRUS画像（© Axelspace）を含みます。</p>
+<p><a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noopener">国土交通省 PLATEAU</a> 3D都市モデルを加工。道路・店名・ルート © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors（ODbL）</a>。<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">地図の修正</a>。経路検索 OSRM / FOSSGIS。天気 <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>（CC BY 4.0、天気種別に加工）。</p>
+<p>地図表示 Leaflet / 3D 描画 Three.js r170</p><pre>THREE_LICENSE</pre></details>
+<h3>不具合の報告・お問い合わせ</h3>
+<p>GitHub の公開フォームが開きます。個人情報、写真、位置、体調や心拍などは書き込まないでください。</p>
+<a target="_blank" rel="noopener" href="https://github.com/bayashishi0615-hub/michi_ride/issues/new?title=%5Bbeta1%5D%20&amp;body=端末・OS%0Aブラウザ%0A機器の型番%0A再現手順%0A期待した動き%0A実際の動き">GitHub で不具合を報告する</a>
+</div></div>
+<script>
+const bootView=(()=>{
+ const id=k=>document.getElementById(k), q=new URLSearchParams(location.search);
+ const light=q.has('light')||q.has('baked');
+ let pref=false,timer,failed=false;
+ try{pref=localStorage.getItem('michiBeta.online')==='1'}catch{}
+ function help(){id('allowMap').checked=pref&&!light;id('info').hidden=false;id('info').firstElementChild.scrollTop=0;id('aboutClose').focus()}
+ function close(){id('info').hidden=true}
+ id('bootInfo').onclick=id('about').onclick=id('helpSettings').onclick=id('credits').onclick=help;
+ id('aboutClose').onclick=close;
+ function reload(lite){let u=new URL(location.href);u.searchParams.delete('baked');u.searchParams.delete('light');if(lite)u.searchParams.set('light','1');location.replace(u.href)}
+ id('tryBoot').onclick=()=>location.reload();id('lightBoot').onclick=()=>reload(true);
+ id('acceptInfo').onclick=async()=>{
+   let v=id('allowMap').checked;
+   if(v===(pref&&!light))return close();
+   if(!id('hud').hidden)return alert('走行を終了してから外部地図の設定を変更してください。');
+   if(window.syncMichi&&!(await window.syncMichi())&&!confirm('保存できない変更があります。再読み込みしますか？'))return;
+   try{localStorage.setItem('michiBeta.online',v?'1':'0')}catch{return alert('このブラウザでは設定を保存できません。')}
+   reload(false)
+ };
+ function fail(msg){clearTimeout(timer);failed=true;id('boot').hidden=false;id('bootTitle').textContent='起動・描画を続けられません';id('bootHint').textContent=msg;id('bootButtons').hidden=false;id('bootProgress').hidden=true}
+ function step(value,msg){if(failed)return;clearTimeout(timer);id('boot').hidden=false;id('bootProgress').value=value;id('bootHint').textContent=msg;timer=setTimeout(()=>fail('準備が長引いています。通信を確認し、再試行するか内蔵コースの軽量版をお試しください。'),45000)}
+ function ready(){clearTimeout(timer);failed=false;id('boot').hidden=true;id('bootProgress').hidden=false;id('bootButtons').hidden=true}
+ step(5,'描画機能を確認しています。');
+ window.addEventListener('error',e=>{if(e.error&&!id('boot').hidden)fail('初期化できませんでした。最新版の Chrome と WebGL 2 の設定を確認してください。')});
+ return {step,ready,fail,help,light,online:pref&&!light}
+})();
+</script>

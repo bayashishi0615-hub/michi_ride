@@ -16,8 +16,8 @@ function addB(p,code,k){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,ar=0;p.forEach((a,i)=>
   ar=Math.abs(ar/2);if(ar<6||inLM((x0+x1)/2,(z0+z1)/2))return false;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length],L=Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),n=Math.max(1,Math.ceil(L/3));for(let j=0;j<n;j++){const[d,,I]=nearest(mix(p[i][0],q[0],j/n),mix(p[i][1],q[1],j/n));if(I>=0&&CR[3]<C.rw[I]-.6)return false}}
   const B={p,ar,code,x:(x0+x1)/2,z:(z0+z1)/2,x0,x1,z0,z1};for(let i=Math.floor(x0/30);i<=Math.floor(x1/30);i++)for(let j=Math.floor(z0/30);j<=Math.floor(z1/30);j++)put2(V.bh,i+','+j,B);put2(V.bs,k,B);V.n++;return true}
 const WD=s=>{s=String(s??'');return/19\.5m以上/.test(s)?20:/13m/.test(s)&&/19/.test(s)?14:/5\.5m.*13m/.test(s)?6.6:/3m.*5\.5m/.test(s)?4:/3m未満/.test(s)?2.6:3.6};
-function vtile(x,y){const k=x+'/'+y;if(!V.t.has(k)){const v=V;v.t.set(k,(async()=>{if(!LIVE)return v.bad++;
-    try{const r=await pool(()=>fetch(GSI+`optimal_bvmap-v1/16/${x}/${y}.pbf`));if(r.status===404)return v.ok++;if(!r.ok)throw 0;let a=await r.arrayBuffer();const h=new Uint8Array(a,0,2);if(h[0]===31&&h[1]===139)a=await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+function vtile(x,y){if(!mapAllowed())return Promise.resolve();const k=x+'/'+y;if(!V.t.has(k)){const v=V;v.t.set(k,(async()=>{if(!mapAllowed())return v.bad++;
+    try{const r=await pool(()=>mapRequest(GSI+`optimal_bvmap-v1/16/${x}/${y}.pbf`));if(r.status===404)return v.ok++;if(!r.ok)throw 0;let a=await r.arrayBuffer();const h=new Uint8Array(a,0,2);if(h[0]===31&&h[1]===139)a=await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
       const T=mvt(a);let bn=0;if(V!==v)return;const n=65536,W=q=>[((x+q[0])/n-O.u)*O.k,((y+q[1])/n-O.v)*O.k];
       const Q={b:[],r:[]};for(const f of T.BldA||[])for(const g of f.r){if(++bn%150===0){await brk();if(V!==v)return}const m=g.reduce((s,q)=>[s[0]+q[0]/g.length,s[1]+q[1]/g.length],[0,0]);if(g.length<3||m[0]<0||m[1]<0||m[0]>=1||m[1]>=1)continue;let A=0;g.forEach((q,i)=>{const w=g[(i+1)%g.length];A+=q[0]*w[1]-w[0]*q[1]});if(A<0)continue;
         const p=g.map(W).filter((q,i,l)=>{const w=l[(i+1)%l.length];return Math.hypot(q[0]-w[0],q[1]-w[1])>.15});if(p.length>2)Q.b.push({p,c:W(m),k:+f.a.vt_code||3101})}
@@ -98,7 +98,26 @@ const N={car:vcGeo([[bx(1.5,.62,3.4,0,.62,0),[1,1,1]],[taper(bx(1.42,.72,2.5,0,1
 N.tea=(()=>{const g=new THREE.CylinderGeometry(.62,.62,6,9,1,true,-Math.PI/2,Math.PI);g.rotateX(-Math.PI/2);g.rotateY(Math.PI/2);const p=g.attributes.position;let my=1e9;for(let i=0;i<p.count;i++)my=Math.min(my,p.getY(i));if(my<-.3){g.rotateX(Math.PI)}const u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getY(i)*3,u.getX(i));g.scale(1,1.15,1.05);g.computeVertexNormals();return g})();
 N.fruit=(()=>{const r=rng(5),l=[];for(let i=0;i<16;i++){const a=r()*6.3,y=.25+r()*.5,q=.36+r()*.08;l.push([new THREE.IcosahedronGeometry(.035,0).translate(Math.cos(a)*q,y,Math.sin(a)*q),[.95,.45,.05]])}return vcGeo(l)})();
 const pool2=(()=>{const c=cv(128),g=c.getContext('2d'),q=g.createRadialGradient(64,64,4,64,64,62);q.addColorStop(0,'rgba(255,214,150,.75)');q.addColorStop(.5,'rgba(255,200,130,.25)');q.addColorStop(1,'rgba(255,190,120,0)');g.fillStyle=q;g.fillRect(0,0,128,128);return new THREE.MeshBasicMaterial({map:tex(c),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3})})(),poolG=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-const signC=new Map;function board(lines,bg='#0b4da2',fg='#fff',w=512,h=256){const k=lines.join('|')+bg;if(signC.has(k))return signC.get(k);const c=cv(w,h),g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,w,h);g.strokeStyle=fg;g.lineWidth=8;g.strokeRect(12,12,w-24,h-24);g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';lines.forEach((t,i)=>{let f=h/(lines.length+.7)*.72;g.font=`900 ${f}px 'Zen Kaku Gothic New',sans-serif`;const m=g.measureText(t).width;if(m>w-60)g.font=`900 ${f*(w-60)/m}px 'Zen Kaku Gothic New',sans-serif`;g.fillText(t,w/2,h*(i+.5+.12)/(lines.length+.24))});const m=new THREE.MeshLambertMaterial({map:tex(c),emissive:0xffffff,emissiveMap:tex(c),emissiveIntensity:0});signC.set(k,m);return m}
+// Keep only a small number of signs beyond the visible road. Materials used
+// by adjacent segments stay alive until the final referencing mesh disappears.
+const signC=new Map;
+function sweepSigns(all=false){
+  const active=new Set();
+  if(!all)side.traverse(m=>{if(m.material)active.add(m.material)});
+  for(const [cache,max] of [[signC,smallGPU?12:26],[refM,8],[arrT,8]]){
+    for(const [k,m] of cache){
+      if(!all&&cache.size<=max)break;
+      if(active.has(m))continue;
+      cache.delete(k);
+      m.map?.dispose();m.dispose();
+    }
+  }
+}
+function board(lines,bg='#0b4da2',fg='#fff',w=512,h=256){const k=JSON.stringify([lines,bg,fg,w,h]);if(signC.has(k))return signC.get(k);
+  const ratio=Math.min(1,(set.q===0?320:set.q===1?512:1024)/w);
+  const c=cv(Math.ceil(w*ratio),Math.ceil(h*ratio)),g=c.getContext('2d');
+  g.scale(ratio,ratio);
+  g.fillStyle=bg;g.fillRect(0,0,w,h);g.strokeStyle=fg;g.lineWidth=8;g.strokeRect(12,12,w-24,h-24);g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';lines.forEach((t,i)=>{let f=h/(lines.length+.7)*.72;g.font=`900 ${f}px 'Zen Kaku Gothic New',sans-serif`;const m=g.measureText(t).width;if(m>w-60)g.font=`900 ${f*(w-60)/m}px 'Zen Kaku Gothic New',sans-serif`;g.fillText(t,w/2,h*(i+.5+.12)/(lines.length+.24))});const map=tex(c),m=new THREE.MeshLambertMaterial({map,emissive:0xffffff,emissiveMap:map,emissiveIntensity:NIGHT.value*.55});signC.set(k,m);return m}
 const poleAt=i=>{const s=i*32+9;if(!set.est||s>C.len-4)return null;const o=at(s),d=C.hw+.75+o.e,x=o.x+o.dz*d,z=o.z-o.dx*d;if(nearest(x,z)[0]<C.hw+.45||blocked(x,z,.3)||builtNear(o.x,o.z,55)<2)return null;return{x,z,y:groundY(x,z),dx:o.dx,dz:o.dz,s}};
 const SHIZ=()=>{const[a,b]=toLL(C.x[0],C.z[0]);return a>34.5&&a<35.7&&b>137.4&&b<139.2};
 async function city(S,k,s0,s1,r,g,urban,alive){const hw=C.hw,M=new Mesher,I={car:[],vend:[],mirror:[],lamp:[],bulb:[],pool:[],pole:[],tea:[],fruit:[]};
@@ -136,5 +155,9 @@ async function city(S,k,s0,s1,r,g,urban,alive){const hw=C.hw,M=new Mesher,I={car
   for(let q=1;q<C.len/1000;q++){const s=C.len-q*1000;if(s<s0||s>=s1||s<60)continue;const o=at(s),d=hw+1.2+o.e,x=o.x+o.dz*d,z=o.z-o.dx*d,m=new THREE.Mesh(new THREE.PlaneGeometry(1.7,.85),board(['ゴールまで',q+' km']));const y=groundY(x,z);m.position.set(x,y+2.2,z);m.rotation.y=Math.atan2(-o.dx,-o.dz);const p=new THREE.Mesh(GP.post,M_pole);p.position.set(x+o.dx*.05,y+1.1,z+o.dz*.05);p.scale.y=2.4;m.castShadow=p.castShadow=true;g.add(m,p)}
   for(const[s,t,c]of[[Math.min(26,C.len*.1),'START','#0b4da2'],[C.len-3,'GOAL','#c4161c']]){if(s<s0||s>=s1)continue;const o=at(s),G1=new THREE.Group,w=hw*2+1.6+o.e*2,b=new THREE.Mesh(new THREE.PlaneGeometry(w,1.15),board([t],c,'#fff',1024,190)),b2=b.clone();b.position.y=b2.position.y=4.5;b.rotation.y=Math.PI;b.position.z=-.06;b2.position.z=.06;G1.add(b,b2);for(const x of[-w/2,w/2]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,5.3,8),M.rail||M_pole);p.position.set(x,2.45,0);p.castShadow=true;G1.add(p)}G1.position.set(o.x,o.y,o.z);G1.rotation.y=Math.atan2(o.dx,o.dz);g.add(G1)}}
 W.tea2=new THREE.MeshLambertMaterial({map:W.tea.map,vertexColors:true,side:THREE.DoubleSide});const M_pole=M.pole,M_wire=M.wire;
-function resetCity(){V={t:new Map,bh:new Map,rh:new Map,bs:new Map,rs:new Map,an:[],mo:new Map,q:[],cl:[],ed:[],ready:0,osm:null,mj:null,mjn:-1,ph:new Map,pb:new Map,pbs:new Map,pn:0,p2:0,oh:new Map,on:0,moN(){let n=0;for(const l of this.mo.values())n+=l.length;return n},n:0,ok:0,bad:0}}
-async function prefetch(){const v=V,n=65536,l=[...new Set(Array.from({length:Math.ceil(C.n/20)},(_,i)=>Math.floor((C.x[i*20]/O.k+O.u)*n)+'/'+Math.floor((C.z[i*20]/O.k+O.v)*n)))].slice(0,40);const ex=new Set(l);for(const k of l){const[a,b]=k.split('/').map(Number);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const x=((a+i+.5)/n-O.u)*O.k,z=((b+j+.5)/n-O.v)*O.k;if(farIdx(x,z)[0]<420)ex.add((a+i)+'/'+(b+j))}}l.splice(0,l.length,...[...ex].slice(0,90));await Promise.all(l.map(k=>vtile(...k.split('/').map(Number))));return V===v?v:null}
+function resetCity(){
+  // The old street meshes must be removed before releasing shared PLATEAU materials.
+  [...segs.values()].forEach(killSeg);
+  dropPlateau(V);
+  V={t:new Map,bh:new Map,rh:new Map,bs:new Map,rs:new Map,an:[],mo:new Map,q:[],cl:[],ed:[],ready:0,osm:null,mj:null,mjn:-1,ph:new Map,pb:new Map,pbs:new Map,pn:0,p2:0,oh:new Map,on:0,moN(){let n=0;for(const l of this.mo.values())n+=l.length;return n},n:0,ok:0,bad:0}}
+async function prefetch(){if(!mapAllowed())return V;const v=V,n=65536,l=[...new Set(Array.from({length:Math.ceil(C.n/20)},(_,i)=>Math.floor((C.x[i*20]/O.k+O.u)*n)+'/'+Math.floor((C.z[i*20]/O.k+O.v)*n)))].slice(0,set.q===0?12:40);const ex=new Set(l);for(const k of l){const[a,b]=k.split('/').map(Number);for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const x=((a+i+.5)/n-O.u)*O.k,z=((b+j+.5)/n-O.v)*O.k;if(farIdx(x,z)[0]<420)ex.add((a+i)+'/'+(b+j))}}l.splice(0,l.length,...[...ex].slice(0,set.q===0?18:smallGPU?48:90));await Promise.all(l.map(k=>vtile(...k.split('/').map(Number))));return V===v?v:null}

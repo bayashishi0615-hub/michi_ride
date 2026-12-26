@@ -12,7 +12,35 @@ function mood(){let[el,az]=FIX[set.time]||FIX.day;if(set.time==='now'){const[a,b
   sun.color.copy(cl(3));sun.intensity=mix(A[4],B2[4],t)*w.s;hemi.intensity=mix(A[5],B2[5],t)*w.h*(w.g?1.12:1);hemi.color.copy(hor).lerp(new THREE.Color(n>.5?'#5a6ea0':'#fff'),.4);hemi.groundColor.set(n>.5?'#1a1f26':'#6b7350');
   for(const k of['house','apt','office','shop'])W[k].emissiveIntensity=n*(k==='shop'?.95:.8);W.glow.color.set(n>.4?'#ffe2b0':'#dfe2e2');for(const m of signC.values())m.emissiveIntensity=n*.55;const pow=n*90;head.intensity=pow;side.traverse(m=>{if(m.userData.night)m.visible=n>.4});if(M.road)wet();moodLM();envUpdate()}
 const wet=()=>{M.road.color.setScalar(w0()?.62:1);M.roadN.color.setScalar(w0()?.62:1);W.road.color.setHex(w0()?0x4d5052:0x77797a)},w0=()=>wxNow==='rain';
-async function weather(){wxNow=WX[set.wx]?set.wx:'clear';mood();if(set.wx!=='now'||!C)return;const c0=C;try{const[a,b]=toLL(C.x[C.n>>1],C.z[C.n>>1]),r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${a.toFixed(2)}&longitude=${b.toFixed(2)}&current=weather_code,cloud_cover,temperature_2m`),q=(await r.json()).current,w=q.weather_code;if(C!==c0||set.wx!=='now')return;wxNow=w===45||w===48?'fog':w>=51?'rain':q.cloud_cover>75?'cloud':'clear';mood();$('wxn').textContent=`現地はいま${{clear:'晴れ',cloud:'くもり',rain:'雨',fog:'霧'}[wxNow]}、${Math.round(q.temperature_2m)}℃`}catch(_){$('wxn').textContent='現地の天気を取得できなかったので、晴れにしています。'}}
+let lastWeather;
+async function weather(){
+  wxNow=WX[set.wx]?set.wx:'clear';mood();
+  $('wxn').textContent='';
+  if(set.wx!=='now'||!C)return;
+  if(!mapAllowed()){$('wxn').textContent='現地の天気にはオンライン地図への接続が必要です。現在は晴れです。';return}
+  const c0=C;
+  try{
+    const [a,b]=toLL(C.x[C.n>>1],C.z[C.n>>1]);
+    const url='https://api.open-meteo.com/v1/forecast?latitude='+a.toFixed(2)+'&longitude='+b.toFixed(2)+'&current=weather_code,cloud_cover,temperature_2m';
+    if(lastWeather?.url!==url||Date.now()-lastWeather.time>600000){
+      lastWeather={url,time:Date.now(),data:mapRequest(url,7000).then(async r=>{
+        if(!r.ok)throw r.status;
+        const q=(await r.json()).current;
+        if(!Number.isFinite(q?.weather_code)||!Number.isFinite(q.temperature_2m))throw Error('天気データが不正です');
+        return q;
+      })};
+    }
+    const q=await lastWeather.data,w=q.weather_code;
+    if(C!==c0||set.wx!=='now'||!mapAllowed())return;
+    wxNow=w===45||w===48?'fog':w>=51?'rain':q.cloud_cover>75?'cloud':'clear';
+    mood();
+    $('wxn').textContent='現地はいま'+({clear:'晴れ',cloud:'くもり',rain:'雨',fog:'霧'})[wxNow]+'、'+Math.round(q.temperature_2m)+'℃';
+  }catch(_){
+    if(C!==c0||set.wx!=='now')return;
+    lastWeather=null;
+    $('wxn').textContent='現地の天気を取得できなかったので、晴れにしています。';
+  }
+}
 const head=new THREE.SpotLight(0xfff1d6,0,60,.42,.65,1.6);scene.add(head,head.target);
 /* 雨・花びら・落ち葉 */
 const PN=1100,pp=new Float32Array(PN*6),ps=Array.from({length:PN},()=>[Math.random(),Math.random(),Math.random(),Math.random()]),rainG=new THREE.BufferGeometry;rainG.setAttribute('position',new THREE.BufferAttribute(pp,3).setUsage(THREE.DynamicDrawUsage));

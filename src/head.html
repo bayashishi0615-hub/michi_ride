@@ -1,11 +1,9 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>みちライド</title>
-<meta name="claude:search" content="みちライドは、実在の道を3Dで走る室内サイクリングアプリの試作版。日本平を航空写真と標高データから再現し、富士山を見ながら登る。スマートトレーナーの勾配制御、地図でのコース選択、ライドポイントのショップ、愛車スキャンを備えたバーチャルライドゲーム。">
+<title>みちライド｜無料β</title>
+<meta name="description" content="みちライドは、実在の道を3Dで走る室内サイクリングアプリの無料β版。日本平を航空写真と標高データから再現し、富士山を見ながら登る。スマートトレーナーの勾配制御、地図でのコース選択、ライドポイントのショップ、愛車スキャンを備えたバーチャルライドゲーム。">
 <meta name="theme-color" content="#0b4da2"><meta name="mobile-web-app-capable" content="yes">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--b:#0b4da2;--bd:#083a7c;--y:#ffd21a;--ink:#10202e;--w:#fff;--g:#e9eef3;--num:'Barlow Condensed','Arial Narrow',sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -35,11 +33,11 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 @media(orientation:landscape) and (max-height:520px){#sheet{width:min(56%,440px)}#cnote{display:none}#hprof{height:36px}.navs button{min-height:44px}.facts{margin-top:4px}}
 </style>
 <div id="home" class="scr">
-  <div class="top"><h1 class="board">みちライド</h1><button class="gem" id="gemb" aria-label="ライドポイント"><i></i><span class="gems">0</span></button><button class="sec" id="setb">設定</button></div>
+  <div class="top"><h1 class="board">みちライド<small>β 1</small></h1><button class="sec" id="about" aria-label="使い方と利用規約">案内</button><button class="gem" id="gemb" aria-label="ライドポイント"><i></i><span class="gems">0</span></button><button class="sec" id="setb">設定</button></div>
   <div id="sheet"><canvas id="hprof"></canvas><div class="in">
-    <h2 id="cname">読み込み中</h2><p id="cnote"></p>
+    <button id="mapSwitch" title="外部地図の設定">内蔵地図</button><h2 id="cname">読み込み中</h2><p id="cnote"></p>
     <div class="facts"><div><span id="fd">–</span><small>距離</small></div><div><span id="fu">–</span><small>獲得標高</small></div><div><span id="fg">–</span><small>平均勾配</small></div></div>
-    <div class="row"><button class="pri go" id="ride" disabled>地形を準備中</button><button class="ghost" id="conn" style="color:var(--b)">Wahooに接続</button></div><button class="ghost" id="cont" hidden style="width:100%;margin-top:8px;color:var(--b)"></button>
+    <div id="btState" role="status">機器がなくても体験できます</div><div class="row"><button class="pri go" id="ride" disabled>地形を準備中</button><button class="ghost" id="conn" style="color:var(--b)">機器を接続</button></div><button class="ghost" id="cont" hidden style="width:100%;margin-top:8px;color:var(--b)"></button>
   </div><div class="navs"><button id="mapb">道を選ぶ</button><button id="shopb">ショップ</button><button id="scanb">愛車スキャン</button><button id="histb">記録</button></div></div>
 </div>
 
@@ -60,13 +58,13 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 @media(orientation:landscape) and (max-height:520px){.nums .p{font-size:50px}.nums{font-size:25px}#prof{height:38px}#dia b{font-size:22px}#dia{width:66px;height:66px;top:calc(max(12px,env(safe-area-inset-top)) + 64px)}.strip{display:grid;grid-template-columns:1fr;padding:5px 12px}#demo{margin-top:0}#demo input{height:26px}#hud.fp #prof{display:none}#hud.fp .strip{left:auto;right:14px;width:min(46%,430px);padding:3px 12px}#mini{width:74px;height:74px;top:calc(max(12px,env(safe-area-inset-top)) + 100px)}#gho{right:120px;top:calc(max(12px,env(safe-area-inset-top)) + 72px)}}
 </style>
 <div id="hud" class="scr" hidden>
-  <div class="nums board"><div class="p"><span id="nw">0</span><small>W</small></div><div><span id="nv">0</span><small>km/h</small></div><div><span id="nc">–</span><small>rpm</small></div><div hidden><span id="nh">–</span><small>bpm</small></div></div>
+  <div class="nums board"><div class="p"><span id="nw">0</span><small>W</small></div><div><span id="nv">0</span><small>km/h</small></div><div><span id="nc">–</span><small>rpm</small></div><div hidden><span id="nh">–</span><small>bpm</small></div><span id="rmode"></span></div>
   <canvas id="mini"></canvas><div id="auto" class="board" hidden>自動停止中　こぐと再開</div>
   <div id="dia"><b><small id="dn">上り</small><span id="ng">0%</span></b></div>
   <div class="ctl"><button class="sec" id="camb">視点</button><button class="sec" id="phb">写真</button><button class="sec" id="pau">停止</button></div>
   <div id="gho" hidden></div><div id="msg" class="board" role="status"></div>
   <div class="strip"><div class="ln"><span><span id="nd">0.00</span><small> km</small></span><span><small>標高 </small><span id="ne">0</span><small> m</small></span><small id="eta"></small><span id="nt">0:00</span></div><canvas id="prof"></canvas>
-    <label id="demo"><span>おためし</span><input type="range" id="dw" min="0" max="450" value="200" step="5"><span id="dwv">200W</span></label></div>
+    <label id="demo"><span>体験出力</span><input type="range" id="dw" aria-label="体験用出力" min="0" max="450" value="200" step="5"><span id="dwv">200W</span></label></div>
 </div>
 
 <style>
@@ -88,10 +86,10 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 </style>
 <div id="shop" class="scr modal" hidden><div class="wrap"><div class="hd"><h2>ショップ</h2><span class="gem"><i></i><span class="gems"></span></span><button class="ghost x">閉じる</button></div><div id="shopc"></div></div></div>
 <div id="sets" class="scr modal" hidden><div class="wrap st"><div class="hd"><h2>設定</h2><button class="ghost x">閉じる</button></div>
-  <h3>つなぐ機器</h3><div id="devs"></div>
-  <label>走り方<select id="md"><option value="sim">坂に合わせて重さが変わる</option><option value="erg">一定パワーで練習する（ERG）</option></select></label>
+  <button class="linkbtn" id="helpSettings">使い方・外部地図・プライバシー・利用規約</button><h3>つなぐ機器</h3><div id="devs"></div>
+  <p class="note" id="btDetail"></p><label><input id="loadCheck" type="checkbox" disabled> FTMS 負荷制御を試す（実機検証用）<br><span class="note">初期状態は受信のみです。接続後に選べます。走行ごとに確認します。</span></label><label>走り方<select id="md"><option value="sim">坂に合わせて重さが変わる</option><option value="erg">一定パワーで練習する（ERG）</option></select></label>
   <label id="egl">目標パワー <span id="egv"></span>W<input type="range" id="eg" min="50" max="400" step="5"></label>
-  <label>自動停止<select id="ap"><option value="1">足を止めたら時計も止める</option><option value="0">使わない</option></select></label>
+  <label>自動停止<select id="ap"><option value="1">低速・出力ゼロで停止</option><option value="0">使わない</option></select></label>
   <label>体重 <span id="wv"></span>kg<input type="range" id="w" min="35" max="120"></label>
   <label>勾配の再現度 <span id="dfv"></span>%<input type="range" id="df" min="0" max="100" step="10"><span class="note">トレーナーの重さだけに効きます。画面の速さは実際の勾配で計算します。</span></label>
   <label>時間帯<select id="tm"><option value="morning">朝</option><option value="day">昼</option><option value="evening">夕方</option><option value="night">夜</option><option value="now">いまの時刻（実際の太陽の位置）</option></select></label>
@@ -103,15 +101,24 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 <div id="mapv" class="scr modal" hidden><div class="hd"><h2>道を選ぶ</h2><button class="ghost x">閉じる</button></div>
   <form id="sf"><input id="sq" type="search" placeholder="地名で探す（例：日本平）" aria-label="地名で探す"><button class="ghost" style="color:var(--b)">探す</button></form>
   <div id="leaf"></div><div class="mb"><p id="mi">地図をタップして、スタート、通過点、ゴールの順に置いてください。</p><div class="row" id="mrow"><button class="ghost" id="mu">一つ戻す</button><button class="ghost" id="mr">逆向き</button><button class="ghost" id="mp">大きな道</button><button class="pri" id="mg" disabled>この道を走る</button></div>
-  <div class="row"><button class="ghost" id="gpx">GPXファイルから作る</button></div><div class="saved" id="saved"></div></div></div>
+  <div class="row"><button class="ghost" id="gpx">GPXファイルから作る</button></div><div class="saved" id="saved"></div><div id="mapNotice" class="note" hidden>経路 © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap contributors</a> · OSRM / FOSSGIS · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/fixthemap">地図の修正</a></div></div></div>
 <div id="histv" class="scr modal" hidden><div class="wrap"><div class="hd"><h2>記録</h2><button class="ghost x">閉じる</button></div><div id="histc"></div></div></div>
 <div id="scan" class="scr modal" hidden><div class="wrap"><div class="hd"><h2>愛車スキャン</h2><button class="ghost x">閉じる</button></div><div id="scanc"></div></div></div>
-<div id="res" class="scr modal" hidden><div class="wrap"><div class="board"><h2 id="rt"></h2><p id="rs"></p></div><div class="big" id="rb"></div><div class="row"><button class="pri go" id="rh">ホームへ</button><button class="ghost" id="rx">記録を保存（TCX）</button></div></div></div>
+<div id="res" class="scr modal" hidden><div class="wrap"><div class="board"><h2 id="rt"></h2><p id="rs"></p><p id="saveResult" role="status"></p></div><p role="alert" id="loadResult"></p><div class="big" id="rb"></div><div class="row"><button class="pri go" id="rh">ホームへ</button><button class="ghost" id="rx">記録を保存（TCX）</button></div></div></div>
 <div id="dlg" hidden><div><h3 id="dt"></h3><p id="dp"></p><div class="row" id="db"></div></div></div>
-<div id="attr">地形・写真・建物：<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>（加工） 建物：<a href="https://www.mlit.go.jp/plateau/">PLATEAU</a>（加工） 道路・店名：© OpenStreetMap contributors</div>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<div id="attr"><a target="_blank" rel="noopener" href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>・<a target="_blank" rel="noopener" href="https://www.mlit.go.jp/plateau/">PLATEAU</a>（加工） © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>　<button id="credits">出典・規約</button></div>
+<!-- INFO -->
+<script type="importmap">{"imports":{"three":"THREE_MODULE"}}</script>
 <script>/*DATA*/</script>
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+import * as THREE from 'three';
 const $=i=>document.getElementById(i);
 const clock={now:0};
+const betaOnline=()=>bootView.online;
+const probeCanvas=document.createElement('canvas'),probe=probeCanvas.getContext('webgl2');
+if(!probe){
+  bootView.fail('WebGL 2 を利用できません。ブラウザのグラフィックアクセラレーションを有効にするか、別の対応端末をお試しください。');
+  await new Promise(()=>{});
+}
+probe.getExtension('WEBGL_lose_context')?.loseContext();
+bootView.step(15,'描画と保存領域を確認しています。');
