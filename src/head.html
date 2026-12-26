@@ -57,7 +57,7 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 .ctl button{padding:0 11px}.ln{align-items:baseline}#eta{font:700 14px 'Zen Kaku Gothic New',sans-serif}
 #msg{position:absolute;left:50%;top:30%;transform:translateX(-50%);padding:10px 22px;font-weight:900;font-size:20px;text-align:center;opacity:0;transition:opacity .4s;width:max-content;max-width:88vw}
 #gho{position:absolute;right:14px;top:calc(max(12px,env(safe-area-inset-top)) + 176px);background:#fff;border-radius:8px;padding:3px 10px;font:700 18px var(--num)}#gho small{font:700 13px 'Zen Kaku Gothic New',sans-serif}
-@media(orientation:landscape) and (max-height:520px){.nums .p{font-size:50px}.nums{font-size:25px}#prof{height:38px}#dia b{font-size:22px}#dia{width:66px;height:66px;top:calc(max(12px,env(safe-area-inset-top)) + 64px)}.strip{display:grid;grid-template-columns:1fr;padding:5px 12px}#demo{margin-top:0}#demo input{height:26px}#mini{width:74px;height:74px;top:calc(max(12px,env(safe-area-inset-top)) + 100px)}#gho{right:120px;top:calc(max(12px,env(safe-area-inset-top)) + 72px)}}
+@media(orientation:landscape) and (max-height:520px){.nums .p{font-size:50px}.nums{font-size:25px}#prof{height:38px}#dia b{font-size:22px}#dia{width:66px;height:66px;top:calc(max(12px,env(safe-area-inset-top)) + 64px)}.strip{display:grid;grid-template-columns:1fr;padding:5px 12px}#demo{margin-top:0}#demo input{height:26px}#hud.fp #prof{display:none}#hud.fp .strip{left:auto;right:14px;width:min(46%,430px);padding:3px 12px}#mini{width:74px;height:74px;top:calc(max(12px,env(safe-area-inset-top)) + 100px)}#gho{right:120px;top:calc(max(12px,env(safe-area-inset-top)) + 72px)}}
 </style>
 <div id="hud" class="scr" hidden>
   <div class="nums board"><div class="p"><span id="nw">0</span><small>W</small></div><div><span id="nv">0</span><small>km/h</small></div><div><span id="nc">–</span><small>rpm</small></div><div hidden><span id="nh">–</span><small>bpm</small></div></div>
@@ -97,6 +97,7 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
   <label>時間帯<select id="tm"><option value="morning">朝</option><option value="day">昼</option><option value="evening">夕方</option><option value="night">夜</option><option value="now">いまの時刻（実際の太陽の位置）</option></select></label>
   <label>天気<select id="wx"><option value="clear">晴れ</option><option value="cloud">くもり</option><option value="rain">雨</option><option value="fog">霧</option><option value="now">現地のいまの天気</option></select><span class="note" id="wxn"></span></label>
   <label>音<select id="sd"><option value="1">入</option><option value="0">切</option></select><span class="note">風、鳥、チェーン、雨などの音が出ます。</span></label>
+  <label>データにない小物<select id="es"><option value="1">雰囲気で置く</option><option value="0">置かない</option></select><span class="note">電柱、塀、駐車中の車、カーブミラーです。歩道、横断歩道、信号、店名は、地図データにある場所だけに出ます。</span></label>
   <label>画質<select id="ql"><option value="2">きれい</option><option value="1">標準</option><option value="0">軽い</option></select></label>
   <p class="note" style="padding-top:12px">速度は体重、勾配、空気抵抗から計算しています。天気データ：<a href="https://open-meteo.com/">Open-Meteo</a></p></div></div>
 <div id="mapv" class="scr modal" hidden><div class="hd"><h2>道を選ぶ</h2><button class="ghost x">閉じる</button></div>
@@ -107,7 +108,7 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 <div id="scan" class="scr modal" hidden><div class="wrap"><div class="hd"><h2>愛車スキャン</h2><button class="ghost x">閉じる</button></div><div id="scanc"></div></div></div>
 <div id="res" class="scr modal" hidden><div class="wrap"><div class="board"><h2 id="rt"></h2><p id="rs"></p></div><div class="big" id="rb"></div><div class="row"><button class="pri go" id="rh">ホームへ</button><button class="ghost" id="rx">記録を保存（TCX）</button></div></div></div>
 <div id="dlg" hidden><div><h3 id="dt"></h3><p id="dp"></p><div class="row" id="db"></div></div></div>
-<div id="attr">地形・写真・建物：<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>（加工） 道路：© OpenStreetMap contributors</div>
+<div id="attr">地形・写真・建物：<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>（加工） 道路・店名：© OpenStreetMap contributors</div>
 <script>/*DATA*/</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';

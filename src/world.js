@@ -87,7 +87,7 @@ async function makeCourse(id,name,ll,hw,eles,note){
   const s=new Float64Array(n);for(let i=1;i<n;i++)s[i]=s[i-1]+Math.hypot(x[i]-x[i-1],z[i]-z[i-1]);
   const hash=new Map;for(let i=0;i<n;i++){const k=(x[i]/40|0)+','+(z[i]/40|0);(hash.get(k)||hash.set(k,[]).get(k)).push(i)}
   let up=0;for(let i=1;i<n;i++)up+=Math.max(0,y[i]-y[i-1]);
-  return C={wd:new Float32Array(n),ex:null,id,name,note,ll,hw,x,y,z,s,n,len:s[n-1],up,hash,max:Math.max(...y),min:Math.min(...y)}}
+  C={ex:null,id,name,note,ll,hw,x,y,z,s,n,len:s[n-1],up,hash,max:Math.max(...y),min:Math.min(...y)};tangents();return C}
 const CR=[0,0,0,0];
 function nearest(px,pz){let b=1e9,I=-1;const cx=px/40|0,cz=pz/40|0;
   for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const l=C.hash.get((cx+i)+','+(cz+j));if(l)for(const q of l){const d=(C.x[q]-px)**2+(C.z[q]-pz)**2;if(d<b){b=d;I=q}}}
@@ -97,10 +97,11 @@ function shape(px,pz,h,sp=0){const[d,ry,i]=nearest(px,pz);if(i<0||d>40)return h;
   /* つづら折りで隣り合う道：低い方の路面より地面を上げない */
   const R=C.hw+4.4+sp*1.2,cx=px/40|0,cz=pz/40|0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const l=C.hash.get((cx+a)+','+(cz+b));if(l)for(const q of l)if(Math.abs(q-i)>8&&C.y[q]<ry-.3){const D=Math.hypot(C.x[q]-px,C.z[q]-pz)-(C.ex?C.ex[q]:0);if(D<R+3)y=Math.min(y,mix(C.y[q]-.12,y,smooth(R-1,R+3,D)))}}
   return y}
-const groundY=(x,z)=>shape(x,z,LMK.length?padLM(x,z,rawH(x,z)):rawH(x,z));
+const groundY=(x,z)=>shape(x,z,sidePad(x,z,LMK.length?padLM(x,z,rawH(x,z)):rawH(x,z)));
 function at(s,o={}){s=Math.min(C.len-.01,Math.max(0,s));let i=Math.min(C.n-2,s/C.len*C.n|0);while(i>0&&C.s[i]>s)i--;while(i<C.n-2&&C.s[i+1]<=s)i++;
-  const t=(s-C.s[i])/(C.s[i+1]-C.s[i]||1);o.x=mix(C.x[i],C.x[i+1],t);o.y=mix(C.y[i],C.y[i+1],t);o.z=mix(C.z[i],C.z[i+1],t);
-  const a=Math.max(0,i-1),b=Math.min(C.n-1,i+2);let dx=C.x[b]-C.x[a],dz=C.z[b]-C.z[a],l=Math.hypot(dx,dz)||1;o.dx=dx/l;o.dz=dz/l;o.g=(C.y[b]-C.y[a])/l;o.e=C.ex?C.ex[i]:0;return o}
+  const t=(s-C.s[i])/(C.s[i+1]-C.s[i]||1),a=Math.max(0,i-1),d=Math.min(C.n-1,i+2),t2=t*t,t3=t2*t,k0=(-t3+2*t2-t)/2,k1=(3*t3-5*t2+2)/2,k2=(-3*t3+4*t2+t)/2,k3=(t3-t2)/2,X=C.x,Y=C.y,Z=C.z;
+  o.x=X[a]*k0+X[i]*k1+X[i+1]*k2+X[d]*k3;o.z=Z[a]*k0+Z[i]*k1+Z[i+1]*k2+Z[d]*k3;o.y=Y[a]*k0+Y[i]*k1+Y[i+1]*k2+Y[d]*k3;const dx=mix(C.tx[i],C.tx[i+1],t),dz=mix(C.tz[i],C.tz[i+1],t),l=Math.hypot(dx,dz)||1;o.dx=dx/l;o.dz=dz/l;o.g=mix(C.tg[i],C.tg[i+1],t);
+  o.e=C.ex?mix(C.ex[i],C.ex[i+1],t):0;o.r=C.rw?mix(C.rw[i],C.rw[i+1],t)-C.hw:0;const m=t<.5?i:i+1;o.L=C.sw?C.sw[-1][m]:0;o.R=C.sw?C.sw[1][m]:0;return o}
 
 /* --- 描画の土台 --- */
 const scene=new THREE.Scene,cam=new THREE.PerspectiveCamera(58,1,.5,160000);
@@ -138,22 +139,22 @@ function terrMat(tex){const m=new THREE.MeshLambertMaterial({map:tex});m.customP
       float green=smoothstep(.0,.035,c.g-max(c.r,c.b)*.98);
       float k=1.-smoothstep(60.,900.,D);if(k>0.){c*=1.+.28*k;float n=ns(wP.xz*.55)*.5+ns(wP.xz*2.3)*.3+ns(wP.xz*9.)*.2*(1.-smoothstep(10.,60.,D));c*=mix(1.,.62+n*.8,k);
         c=mix(c,vec3(.10,.145,.045)*(.6+n),green*k*.35*(1.-smoothstep(20.,120.,D)));}
-      float kd=1.-smoothstep(18.,95.,D);if(kd>0.){vec2 q=wP.xz;float g1=texture2D(tG,q/1.7).r*.6+texture2D(tG,q.yx/5.3).r*.4,s1=texture2D(tS,q/1.5).r*.6+texture2D(tS,q.yx/4.7).r*.4;float gw=clamp(green*1.5+smoothstep(.45,.62,ns(q*.23)*.6+ns(q*.9)*.4)*.75,0.,1.);
-        vec3 gc=mix(c,vec3(.115,.15,.045)*(.75+ns(q*.12)*.6),.62)*(g1*g1*3.6+.12),sc=mix(c*.72,vec3(.20,.165,.115),.35)*(s1*s1*2.6+.18);c=mix(c,mix(sc,gc,gw),kd);}
+      float kd=1.-smoothstep(18.,95.,D);if(kd>0.){vec2 q=wP.xz;float g1=texture2D(tG,q/1.7).r*.6+texture2D(tG,q.yx/5.3).r*.4,s1=texture2D(tS,q/1.5).r*.6+texture2D(tS,q.yx/4.7).r*.4;float mx=max(c.r,max(c.g,c.b)),gray=1.-smoothstep(.10,.26,(mx-min(c.r,min(c.g,c.b)))/(mx+.01)),gw=clamp(green*1.7,0.,1.);
+        vec3 gc=mix(c,vec3(.115,.15,.045)*(.75+ns(q*.12)*.6),.42)*(g1*g1*3.6+.12),sc=mix(c*.72,vec3(.20,.165,.115),.35)*(s1*s1*2.6+.18);vec3 hc=c*(.72+s1*.5);c=mix(c,mix(mix(sc,gc,gw),hc,gray*(1.-gw)),kd*.92);}
       if(season>1.5)c=mix(c,vec3(.34,.13,.03)*(.5+ns(wP.xz*.03)*1.1),green*.62*smoothstep(.35,.7,ns(wP.xz*.012)*.6+ns(wP.xz*.05)*.4));
       float sn=smoothstep(2350.,2900.,wH+(fbm(wP.xz*.0016)-.5)*1300.);c=mix(c,vec3(.86,.9,.96),sn);
       if(wH<.6&&D>1500.){float w=smoothstep(1.15,1.5,c.b/(c.g+.01));c=mix(c,vec3(.03,.13,.22),w*.6);}
       gCity=0.;if(ng>.05&&D>140.&&wH<160.){float L=dot(c,vec3(.3,.5,.2));float gy=(1.-green)*smoothstep(.045,.16,L)*(1.-smoothstep(1.15,1.5,c.b/(c.g+.01)));float cs=D<2500.?26.:D<9000.?90.:300.;vec2 q=wP.xz/cs,i=floor(q);float r=hs(i);gCity=gy*step(.55,r)*smoothstep(.30,.02,length(fract(q)-.3-.4*vec2(hs(i+1.),hs(i+2.))))*ng*(.5+r);}
       diffuseColor.rgb=c;}`).replace('#include <opaque_fragment>','outgoingLight+=vec3(1.,.74,.42)*gCity*1.5;\n#include <opaque_fragment>')};return m}
-const terr=new THREE.Group;scene.add(terr);let nodes=new Map,MAXZ=17,LODK=1.25;
+const terr=new THREE.Group;scene.add(terr);let nodes=new Map,MAXZ=18,LODK=1.25;
 const nk=(z,x,y)=>z+'/'+x+'/'+y;
 function node(z,x,y){const k=nk(z,x,y);let n=nodes.get(k);if(!n){n={z,x,y,k,size:O.k/2**z,mesh:null,t:0};n.cx=((x+.5)/2**z-O.u)*O.k;n.cz=((y+.5)/2**z-O.v)*O.k;nodes.set(k,n);build(n)}n.t=clock.now;return n}
-async function build(n){const{z,x,y}=n,c0=C,dz=Math.min(z,DZ),q=2**(z-dz);
+async function build(n){const{z,x,y}=n,c0=C;if(z>=16&&LIVE&&farIdx(n.cx,n.cz)[0]<n.size+300){const k=z-16;await Promise.race([vtile(x>>k,y>>k),new Promise(r=>setTimeout(r,7000))]);if(C!==c0||nodes.get(n.k)!==n)return}const dz=Math.min(z,DZ),q=2**(z-dz);
   const[h,ph]=await Promise.all([demTile(dz,x/q|0,y/q|0).p,photoTile(z,x,y).p]);if(C!==c0||nodes.get(n.k)!==n)return;
-  const N=z<=12?64:z>=17?56:z>=15?40:32,S=N+3,pos=new Float32Array(S*S*3),uv=new Float32Array(S*S*2),nor=new Float32Array(S*S*3),idx=[];
+  const N=z<=12?64:z>17?30:z>=17?56:z>=15?40:32,S=N+3,pos=new Float32Array(S*S*3),uv=new Float32Array(S*S*2),nor=new Float32Array(S*S*3),idx=[];
   const span=256/q,ox=(x%q)*span,oy=(y%q)*span,sp=n.size/N,Hs=new Float32Array((N+3)*(N+3));
-  for(let j=-1;j<=N+1;j++)for(let i=-1;i<=N+1;i++){const wx=n.cx+(i/N-.5)*n.size,wz=n.cz+(j/N-.5)*n.size;
-    let v=patch(h,256,256,ox+i/N*span-.5,oy+j/N*span-.5)[0];if(z>=13&&LMK.length)v=padLM(wx,wz,v);v=z>=15?shape(wx,wz,v,z>16?0:sp*.7):z>=13?shape(wx,wz,v,sp):v;Hs[(j+1)*S+i+1]=v}
+  for(let j=-1;j<=N+1;j++){if(z>=15&&j%8===7){await brk();if(C!==c0||nodes.get(n.k)!==n)return}for(let i=-1;i<=N+1;i++){const wx=n.cx+(i/N-.5)*n.size,wz=n.cz+(j/N-.5)*n.size;
+    let v=patch(h,256,256,ox+i/N*span-.5,oy+j/N*span-.5)[0];if(z>=13&&LMK.length)v=padLM(wx,wz,v);if(z>=15)v=sidePad(wx,wz,v,z>16?0:sp);v=z>=15?shape(wx,wz,v,z>16?0:sp*.7):z>=13?shape(wx,wz,v,sp):v;Hs[(j+1)*S+i+1]=v}}
   for(let j=0;j<S;j++)for(let i=0;i<S;i++){const a=Math.min(N,Math.max(0,i-1)),b=Math.min(N,Math.max(0,j-1)),edge=i<1||j<1||i>N+1||j>N+1,o=j*S+i,H=(p,r)=>Hs[(r+1)*S+p+1];
     pos[o*3]=(a/N-.5)*n.size;pos[o*3+1]=H(a,b)-(edge?n.size*.02+2:0);pos[o*3+2]=(b/N-.5)*n.size;uv[o*2]=a/N;uv[o*2+1]=b/N;
     const nx=H(a-1,b)-H(a+1,b),nz=H(a,b-1)-H(a,b+1),l=Math.hypot(nx,2*sp,nz);nor[o*3]=nx/l;nor[o*3+1]=2*sp/l;nor[o*3+2]=nz/l;
@@ -169,7 +170,7 @@ function lod(){const p=cam.position,Z=10,n=2**Z,X=Math.floor((p.x/O.k+O.u)*n),Y=
     if(q.mesh)q.mesh.visible=true};
   for(let r=0;r<3;r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++)if(Math.max(Math.abs(i),Math.abs(j))===r&&(LIVE||bakedCover(Z,X+i,Y+j)))go(node(Z,X+i,Y+j));
   for(const q of[...nodes.values()])if(clock.now-q.t>25)killNode(q)}
-const terrReady=()=>{let v=0;for(const q of nodes.values())if(q.mesh&&q.z>=MAXZ-1)v++;return v>6};
+const terrReady=()=>{let v=0;for(const q of nodes.values())if(q.mesh&&q.z>=16)v++;return v>6};
 
 /* --- テクスチャを描いて作る --- */
 function tex(c,rep){const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;if(rep)t.wrapS=t.wrapT=THREE.RepeatWrapping;return t}
@@ -221,12 +222,12 @@ function inst(g,mat,list,shadow,c0){if(!list.length)return null;const m=new THRE
   list.forEach((t,i)=>{m.setMatrixAt(i,m4.compose(v1.set(t[0],t[1],t[2]),qt.setFromAxisAngle(UP,t[4]),v2.set(t[3],t[5]||t[3],t[6]||t[3])));if(t[7])m.setColorAt(i,col.setRGB(...t[7],c0||THREE.SRGBColorSpace))});
   m.castShadow=!!shadow;m.receiveShadow=true;m.computeBoundingSphere();return m}
 function ribbon(s0,s1,off0,off1,dy0,dy1,vscale){const p=[],n=[],u=[],ix=[];const K=Math.max(1,Math.round((s1-s0)/2.5)),o={};
-  for(let i=0;i<=K;i++){const s=s0+(s1-s0)*i/K;at(s,o);const rx=-o.dz,rz=o.dx;p.push(o.x+rx*off0,o.y+dy0,o.z+rz*off0,o.x+rx*off1,o.y+dy1,o.z+rz*off1);n.push(0,1,0,0,1,0);u.push(0,s/vscale,1,s/vscale);if(i<K){const b=i*2;ix.push(b,b+1,b+2,b+1,b+3,b+2)}}
+  for(let i=0;i<=K;i++){const s=s0+(s1-s0)*i/K;at(s,o);const rx=-o.dz,rz=o.dx,q0=off0+Math.sign(off0)*o.r,q1=off1+Math.sign(off1)*o.r;p.push(o.x+rx*q0,o.y+dy0,o.z+rz*q0,o.x+rx*q1,o.y+dy1,o.z+rz*q1);n.push(0,1,0,0,1,0);u.push(0,s/vscale,1,s/vscale);if(i<K){const b=i*2;ix.push(b,b+1,b+2,b+1,b+3,b+2)}}
   const g=new THREE.BufferGeometry;g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));g.setIndex(ix);return g}
 const brk=()=>new Promise(r=>setTimeout(r));
 async function seg(k){const S={k,o:null,done:0};segs.set(k,S);const c0=C,s0=k*SEG,s1=Math.min(C.len,s0+SEG),a=at((s0+s1)/2),alive=()=>C===c0&&segs.get(k)===S,g=S.o=new THREE.Group;side.add(g);
-  {const rd=new THREE.Mesh(ribbon(s0,s1+.05,-C.hw,C.hw,0,0,9),M.road);rd.receiveShadow=true;g.add(rd)}
-  const q=[];for(const dx of[-150,0,150])for(const dz of[-150,0,150])q.push(needH(a.x+dx,a.z+dz),needP(a.x+dx,a.z+dz));q.push(vNear(a.x,a.z,130));await Promise.all(q);if(!alive())return;
+  {const rd=new THREE.Mesh(ribbon(s0,s1+.05,-C.hw,C.hw,0,0,9),C.hw+at((s0+s1)/2).r>2.72?M.road:M.roadN);rd.receiveShadow=true;g.add(rd)}
+  const q=[];for(const dx of[-150,0,150])for(const dz of[-150,0,150])q.push(needH(a.x+dx,a.z+dz),needP(a.x+dx,a.z+dz));q.push(vNear(a.x,a.z,270));await Promise.all(q);if(!alive())return;
   const r=rng(k*7919+13),hw=C.hw;
   const L={petal:[],broad:[],conif:[],far:[],bush:[],grass:[],trunk:[]},spring=SEASON.value===1,autumn=SEASON.value===2;
   const tint=(p,f)=>{const m=(p[0]+p[1]*2+p[2])/4,q=f*(62+m*.35)/Math.max(30,m)/255,w=.9+r()*.2;return[Math.min(1,mix(p[0],m,.12)*q*w),Math.min(1,p[1]*q),Math.min(1,mix(p[2],m,.1)*q*.82)]};
@@ -244,7 +245,7 @@ async function seg(k){const S={k,o:null,done:0};segs.set(k,S);const c0=C,s0=k*SE
   urban/=cnt||1;
   if(spring||C.id==='nihondaira'&&s0>C.len-1500)for(let s=s0+5;s<s1;s+=11)for(const sd of[-1,1]){if(r()<.3||urban>.45)continue;const o=at(s),d=hw+2.6+o.e+r()*1.4,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+2||blocked(x,z,2))continue;const H=5.5+r()*2,y=groundY(x,z),a=r()*6.28;
       L[spring||autumn?'petal':'broad'].push([x,y-.7,z,H*1.15,a,H,0,spring?[1,.76+r()*.08,.84+r()*.05]:autumn?[.85,.42+r()*.2,.15]:[.36+r()*.1,.45+r()*.1,.22]]);L.trunk.push([x,y-.2,z,H,a])}
-  for(let i=0;i<260*density;i++){const o=at(s0+r()*(s1-s0)),sd=r()<.5?-1:1,d=hw+.55+o.e+r()*r()*7,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+.25||r()<urban*1.5||blocked(x,z,.3))continue;const h=.25+r()*.5,b=.8+r()*.5;L.grass.push([x,groundY(x,z)-.06,z,.7+r()*.5,r()*6.28,h,0,autumn?[.75*b,.62*b,.34*b]:[.5*b,.55*b,.3*b]])}
+  for(let i=0;i<260*density;i++){const o=at(s0+r()*(s1-s0)),sd=r()<.5?-1:1,d=hw+.55+o.e+r()*r()*7,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+.25||blocked(x,z,.3))continue;{const p=photoRGB(x,z);if(p[1]<p[0]*1.0||p[1]<p[2]*1.1)continue}const h=.25+r()*.5,b=.8+r()*.5;L.grass.push([x,groundY(x,z)-.06,z,.7+r()*.5,r()*6.28,h,0,autumn?[.75*b,.62*b,.34*b]:[.5*b,.55*b,.3*b]])}
   await brk();if(!alive())return;S.bush=L.bush;await city(S,k,s0,s1,r,g,urban,alive);if(!alive())return;await brk();if(!alive())return;
   const add=(ge,mt,l,sh)=>{const m=inst(ge,mt,l,sh);if(m)g.add(m)};
   add(G.broad,M.leaf,L.broad,1);add(G.broad,M.petal,L.petal,1);add(G.conif,M.leaf,L.conif,1);add(G.far,M.leaf,L.far);add(G.bush,M.leaf,L.bush,1);add(G.trunk,M.bark,L.trunk,1);add(G.grass,M.grass,L.grass);
@@ -258,4 +259,4 @@ function killSeg(S){if(S.o){side.remove(S.o);S.o.traverse(m=>{if(m.isInstancedMe
 function roadside(s,ahead=560){const a=Math.max(0,Math.floor((s-110)/SEG)),b=Math.min(Math.floor((C.len-.1)/SEG),Math.floor((s+ahead)/SEG));
   for(const S of[...segs.values()])if(S.k<a-1||S.k>b+1)killSeg(S);let w=0;for(const S of segs.values())if(!S.done)w++;
   for(let k=a;k<=b&&w<3;k++)if(!segs.has(k)){seg(k);w++}}
-function resetWorld(){[...segs.values()].forEach(killSeg);[...nodes.values()].forEach(killNode);M.road?.map.dispose();M.road=new THREE.MeshLambertMaterial({map:roadTex(C.hw<2.6)})}
+function resetWorld(){[...segs.values()].forEach(killSeg);[...nodes.values()].forEach(killNode);M.road?.map.dispose();M.roadN?.map.dispose();M.road=new THREE.MeshLambertMaterial({map:roadTex(false)});M.roadN=new THREE.MeshLambertMaterial({map:roadTex(true)})}

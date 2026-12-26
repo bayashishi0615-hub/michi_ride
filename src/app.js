@@ -1,6 +1,6 @@
 /* ===== アプリ本体 ===== */
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('michi.'+k))??d}catch(_){return d}},set(k,v){try{localStorage.setItem('michi.'+k,JSON.stringify(v))}catch(_){}}};
-const set=Object.assign({weight:65,bike:8.5,diff:50,time:'day',wx:'clear',snd:1,q:2,proj:'car',mode:'sim',erg:150,ap:1},store.get('set',{}));
+const set=Object.assign({weight:65,bike:8.5,diff:50,time:'day',wx:'clear',snd:1,q:2,proj:'car',mode:'sim',erg:150,ap:1,est:1},store.get('set',{}));
 const own=Object.assign({gems:1200,items:['j.white','f.white','s.now'],j:'white',f:'white',s:'now'},store.get('own',{}));
 let scanData=store.get('scan',null),scanObj=null;
 const PREVIEW=window.top!==window||!navigator.bluetooth;
@@ -25,8 +25,11 @@ function buildRider(){if(rider)scene.remove(rider.root);const t0=performance.now
 const SE={now:0,sakura:1,momiji:2};
 async function openCourse(d){app.st='load';$('ride').disabled=true;$('ride').textContent='地形を準備中';def=d;SEASON.value=SE[own.s]||0;
   const ll=d.ll;try{await makeCourse(d.id,d.name,ll,d.hw||3,d.eles,d.note)}catch(e){ask('このコースは作れませんでした','別の道でお試しください。');if(d!==NIHON)return openCourse(NIHON);throw e}
-  resetCity();await landmarks();await Promise.race([prefetch(),new Promise(r=>setTimeout(r,6000))]);widths();resetWorld();buildLM();app.s=Math.min(30,C.len*.1);app.v=0;ui.course();weather();prefetch().then(v=>{if(!v||C.id!==d.id)return;$('cnote').textContent=(C.note||'')+(v.n?` 建物${v.n.toLocaleString()}棟を再現。`:'')});app.st='home';heroCam();placeRider(0);
+  resetCity();await landmarks();await loadReal();resetWorld();buildLM();app.s=Math.min(30,C.len*.1);app.v=0;ui.course();weather();noteReal();app.st='home';heroCam();placeRider(0);
   const t0=performance.now();const w=()=>{if(terrReady()||performance.now()-t0>25000){$('ride').disabled=false;$('ride').textContent='走る'}else setTimeout(w,300)};w()}
+/* 実データを読み、道の位置と幅を合わせてから世界を作る */
+async function loadReal(){const c0=C,v=V,w=ms=>new Promise(r=>setTimeout(r,ms));C.rw=new Float32Array(C.n).fill(C.hw);$('ride').textContent='道のデータを読み込み中';await Promise.race([prefetch(),w(11000)]);if(C!==c0)return;fitRoad();v.ready=1;let k=0;for(const q of v.q){useTile(q);if(++k%3===0)await brk()}v.q=[];$('ride').textContent='街の情報を読み込み中';const o=osmLoad();const r=await Promise.race([o,w(9000)]);if(r===undefined)o.then(ok=>{if(ok&&C===c0){[...segs.values()].forEach(killSeg);noteReal()}});$('ride').textContent='地形を準備中'}
+function noteReal(){const v=V,a=[];if(v.n&&LIVE)a.push(`建物${v.n.toLocaleString()}棟`);if(v.edge)a.push(`道幅${Math.round(v.edge*100)}%`);if(v.osmN)a.push(`店や信号など${v.osmN}件`);$('cnote').textContent=(C.note||'')+(a.length?` 実データ：${a.join('、')}。`:'')}
 function applyQ(){const q=+set.q;density=[.35,.7,1][q];sun.castShadow=q>0;ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1.2,1.7][q]));LODK=[.8,1.05,1.25][q];resize()}
 function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(C){if(app.st==='home')ui.course();}}
 addEventListener('resize',resize);
@@ -36,15 +39,16 @@ const cp=new THREE.Vector3,ct=new THREE.Vector3,o1={},o2={},o3={};let hero=0;
 function heroCam(){hero=0;if(C.id==='nihondaira'){const a=at(C.len*.9);cp.set(a.x-560,a.y+210,a.z+900);const f=toXZ(35.3606,138.7274);ct.set(f[0]-1500,900,f[1])}else{const a=at(C.len*.02),b=at(Math.min(C.len,400));cp.set(a.x-a.dx*60-a.dz*40,a.y+45,a.z-a.dz*60+a.dx*40);ct.set(b.x,b.y,b.z)}cam.position.copy(cp);cam.lookAt(ct)}
 function camera(dt){
   if(app.st==='home'||app.st==='done'){hero+=dt;const port=cam.aspect<1;cam.fov=C.id==='nihondaira'?(port?34:27):50;cam.updateProjectionMatrix();cam.position.set(cp.x+Math.sin(hero*.05)*60,cp.y+Math.sin(hero*.07)*8,cp.z);cam.lookAt(ct);if(port)cam.rotateX(-.09);else cam.rotateX(-.03);return}
-  const f=cam.aspect<1?70:58;if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}
+  const f=app.cam===1?(cam.aspect<1?80:72):cam.aspect<1?70:58;if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}
   const p=rider.root.position,a=at(app.s-3,o2),b=at(app.s+9,o3);let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
-  if(app.cam===1){cam.position.set(p.x+dx*.35,p.y+1.62,p.z+dz*.35);const c=at(app.s+16,o3);cam.lookAt(c.x,c.y+.9,c.z);return}
+  const fp=app.cam===1;if(FPV.value!==+fp){FPV.value=+fp;rider.head(!fp);$('hud').classList.toggle('fp',fp);cam.near=fp?.09:.5;cam.updateProjectionMatrix()}
+  if(fp){/* 頭の位置から。ハンドルと手が下に見える */rider.root.updateMatrixWorld(true);const e=rider.eye;fv.set(e[0],e[1],e[2]);rider.root.localToWorld(fv);cam.position.copy(fv);const c=at(app.s+14,o3),yw=rider.root.rotation.y,cy=Math.atan2(c.x-fv.x,c.z-fv.z);let dy=((cy-yw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;fpY+=(Math.max(-.5,Math.min(.5,dy))-fpY)*Math.min(1,dt*3);const ya=yw+fpY*.75,pt=Math.atan(o1.g||0)*.8-(cam.aspect<1?.33:.36);cam.rotation.order='YXZ';cam.rotation.set(pt,ya+Math.PI,rider.root.rotation.z*-.5);return}
   if(app.cam===3){const k=app.snap?1:1-Math.exp(-dt*7);app.snap=0;const w=cam.aspect<1?4.1:3.3,tx=p.x-dz*w+dx*.5,tz=p.z+dx*w+dz*.5,ty=Math.max(p.y+1.15,groundY(tx,tz)+.7);cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*.2,p.y+(cam.aspect<1?.6:.45),p.z+dz*.2);return}
   const D=app.cam===2?16:cam.aspect<1?5.6:4.6,H=app.cam===2?8:2.15,tx=p.x-dx*D-dz*.55,tz=p.z-dz*D+dx*.55,back=at(app.s-D,o2);const ty=Math.max(back.y+H*.8,p.y+H,groundY(tx,tz)+.9);
   const k=app.snap?1:1-Math.exp(-dt*5);app.snap=0;cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*7,p.y+(app.cam===2?0:cam.aspect>1.3?.35:1.25)+(b.y-p.y)*.45,p.z+dz*7)}
-let lean=0;
-function pose(r,s,dt,v,cad){const a=at(s,o1),b=at(s+6,o2);const lx=-a.dz*-1.1,lz=a.dx*-1.1;r.root.position.set(a.x+lx,a.y+.005,a.z+lz);r.root.rotation.order='YXZ';r.root.rotation.y=Math.atan2(a.dx,a.dz);r.root.rotation.x=-Math.atan(a.g);
-  const cr=a.dx*b.dz-a.dz*b.dx,L=Math.max(-.32,Math.min(.32,Math.atan(cr/6*v*v/9.8)));lean+=(L-lean)*Math.min(1,dt*3);r.step(dt,v,cad,a.g,r===rider?lean:0);return a}
+let lean=0,yaw=null,fpY=0;const fv=new THREE.Vector3;
+function pose(r,s,dt,v,cad){const a=at(s,o1),b=at(s+6,o2);const lx=-a.dz*-1.1,lz=a.dx*-1.1;r.root.position.set(a.x+lx,a.y+.005,a.z+lz);r.root.rotation.order='YXZ';let ty=Math.atan2(a.dx,a.dz),yr=0;if(r===rider){if(yaw===null||app.snap||dt===0)yaw=ty;const df=((ty-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,st=df*(1-Math.exp(-dt*9));yaw+=st;yr=dt>0?st/dt:0;ty=yaw}r.root.rotation.y=ty;r.root.rotation.x=-Math.atan(a.g);
+  if(r===rider){const L=Math.max(-.36,Math.min(.36,Math.atan(-yr*v/9.8)));lean+=(L-lean)*Math.min(1,dt*2.6)}r.step(dt,v,cad,a.g,r===rider?lean:0);return a}
 /* 脚の回転：実測rpmがあればそれを、無ければ出力と勾配から推定（画面のrpm表示には使わない） */
 let legCad=0;
 function legs(dt){const P=app.pw,g=C?at(app.s,o1).g*100:0,real=app.cad>15?app.cad:0,want=app.st!=='ride'||P<8?0:real||Math.max(52,Math.min(96,74+P*.06-Math.max(0,g)*2));
@@ -72,7 +76,7 @@ function physics(dt){const a=at(app.s,o1),m=set.weight+set.bike,P=TR.on?(clock.n
   if(app.t-(app.ann||-9)>12&&app.s>120){const a=V.an.find(a=>!a.done&&a.s>app.s+5&&a.s<app.s+110);if(a){V.an.forEach(b=>{if(b.t===a.t)b.done=1});app.ann=app.t;toast('この近く：'+a.t)}}
   if(app.s>=C.len-1)finish(true)}
 function hud(){const a=at(app.s,o1),g=a.g*100;$('nw').textContent=app.pw|0;$('nv').textContent=(app.v*3.6).toFixed(0);$('nc').textContent=app.cad==null?'–':app.cad|0;$('ng').textContent=Math.abs(g).toFixed(0)+'%';$('dn').textContent=g>.5?'上り':g<-.5?'下り':'平坦';
-  $('nd').textContent=(app.s/1000).toFixed(2);$('ne').textContent=Math.round(a.y);$('nt').textContent=fmt(app.t);const hr=senVal('hr');$('nh').parentNode.hidden=hr==null;$('mini').style.marginTop=hr==null?'':'34px';if(hr!=null)$('nh').textContent=hr;const av=app.t>20?(app.s-app.s0)/app.t:0;$('eta').textContent=av>.8?`あと ${Math.max(1,Math.round((C.len-app.s)/av/60))}分`:`残り ${((C.len-app.s)/1000).toFixed(1)}km`;minimap();profile($('prof'),app.s);
+  $('nd').textContent=(app.s/1000).toFixed(2);$('ne').textContent=Math.round(a.y);$('nt').textContent=fmt(app.t);const hr=senVal('hr');$('nh').parentNode.hidden=hr==null;$('mini').style.marginTop=hr==null?'':'34px';if(hr!=null)$('nh').textContent=hr;const av=app.t>20?(app.s-app.s0)/app.t:0;$('eta').textContent=av>.8?`あと ${Math.max(1,Math.round((C.len-app.s)/av/60))}分`:`残り ${((C.len-app.s)/1000).toFixed(1)}km`;minimap();cyclo();profile($('prof'),app.s);
   if(app.best){const i=app.best.p.findIndex(q=>q>=app.s),d=(i<0?app.best.p.length:i)-app.t;$('gho').replaceChildren(Object.assign(document.createElement('small'),{textContent:'前回より '}),(d>=0?'−':'+')+fmt(Math.abs(d)))}}
 function ghostStep(dt){if(!app.best||app.st!=='ride')return;const p=app.best.p,i=Math.min(p.length-2,app.t|0),s=i<0?0:Math.min(p[p.length-1],mix(p[i],p[i+1],Math.min(1,app.t-i))),v=(p[i+1]-p[i])||0;ghost.root.visible=Math.abs(s-app.s)>2.5||0;pose(ghost,s,dt,v,v?80:0);ghost.root.position.x-=o1.dz*1;ghost.root.position.z+=o1.dx*1}
 function finish(full){if(app.st!=='ride')return;app.st='done';ghost.root.visible=false;try{wake?.release()}catch(_){}
@@ -148,8 +152,8 @@ function savedList(){const l=[NIHON,{...NIHON,id:'nihondaira-dn',name:'日本平
 const closeAll=()=>['shop','sets','mapv','scan','histv'].forEach(i=>$(i).hidden=true);
 function open_(i){closeAll();$(i).hidden=false;({shop,scan,mapv:openMap,histv:history_,sets:devList}[i])?.()}
 document.querySelectorAll('.x').forEach(b=>b.onclick=closeAll);$('gemb').onclick=$('shopb').onclick=()=>open_('shop');$('scanb').onclick=()=>open_('scan');$('mapb').onclick=()=>open_('mapv');$('setb').onclick=()=>open_('sets');$('histb').onclick=()=>open_('histv');$('gpx').onclick=gpxIn;
-$('md').onchange=e=>{set.mode=e.target.value;sync()};$('eg').oninput=e=>{set.erg=+e.target.value;sync()};$('ap').onchange=e=>{set.ap=+e.target.value;sync()};
-const sync=()=>{$('w').value=set.weight;$('wv').textContent=set.weight;$('df').value=set.diff;$('dfv').textContent=set.diff;$('tm').value=set.time;$('wx').value=set.wx;$('sd').value=set.snd;$('md').value=set.mode;$('eg').value=set.erg;$('egv').textContent=set.erg;$('egl').hidden=set.mode!=='erg';$('ap').value=set.ap;$('ql').value=set.q;store.set('set',set)};
+$('md').onchange=e=>{set.mode=e.target.value;sync()};$('eg').oninput=e=>{set.erg=+e.target.value;sync()};$('es').onchange=e=>{set.est=+e.target.value;sync();[...segs.values()].forEach(killSeg)};$('ap').onchange=e=>{set.ap=+e.target.value;sync()};
+const sync=()=>{$('w').value=set.weight;$('wv').textContent=set.weight;$('df').value=set.diff;$('dfv').textContent=set.diff;$('tm').value=set.time;$('wx').value=set.wx;$('sd').value=set.snd;$('md').value=set.mode;$('eg').value=set.erg;$('egv').textContent=set.erg;$('egl').hidden=set.mode!=='erg';$('ap').value=set.ap;$('es').value=set.est;$('ql').value=set.q;store.set('set',set)};
 $('w').oninput=e=>{set.weight=+e.target.value;sync()};$('df').oninput=e=>{set.diff=+e.target.value;sync()};$('tm').onchange=e=>{set.time=e.target.value;weather();sync()};$('wx').onchange=e=>{set.wx=e.target.value;$('wxn').textContent='';weather();sync()};$('sd').onchange=e=>{set.snd=+e.target.value;sync();if(set.snd)audio()};$('ql').onchange=e=>{set.q=+e.target.value;sync();applyQ();[...segs.values()].forEach(killSeg)};
 
 /* --- ループ --- */
@@ -165,4 +169,4 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000)
   if(new URLSearchParams(location.search).has('baked'))LIVE=false;
   await scanInit();if(own.f==='scan'&&!scanObj)own.f='white';applyQ();resize();
   C=null;buildRider();requestAnimationFrame(loop);await openCourse(NIHON)})().catch(e=>{console.error(e);$('cname').textContent='表示できませんでした';$('cnote').textContent='ChromeでWebGLが有効か確かめて、もう一度開いてください。'});
-if(new URLSearchParams(location.search).has('test'))window.__t={app,TR,frame,THREE,cam,scene,ren,at,lod,segs,nodes,own,set,V:()=>V,mood,weather,W,LMK:()=>LMK,minimap,hist,vtile,blocked,start,finish,hold(v){hold=v},get C(){return C},setSt:s=>app.st=s};
+if(new URLSearchParams(location.search).has('test'))window.__t={app,TR,frame,THREE,cam,scene,ren,at,lod,segs,nodes,own,set,V:()=>V,mood,weather,W,rider:()=>rider,hud,LMK:()=>LMK,minimap,hist,vtile,blocked,start,finish,hold(v){hold=v},get C(){return C},setSt:s=>app.st=s};
