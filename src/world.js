@@ -97,7 +97,7 @@ function shape(px,pz,h,sp=0){const[d,ry,i]=nearest(px,pz);if(i<0||d>40)return h;
   /* つづら折りで隣り合う道：低い方の路面より地面を上げない */
   const R=C.hw+4.4+sp*1.2,cx=px/40|0,cz=pz/40|0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const l=C.hash.get((cx+a)+','+(cz+b));if(l)for(const q of l)if(Math.abs(q-i)>8&&C.y[q]<ry-.3){const D=Math.hypot(C.x[q]-px,C.z[q]-pz)-(C.ex?C.ex[q]:0);if(D<R+3)y=Math.min(y,mix(C.y[q]-.12,y,smooth(R-1,R+3,D)))}}
   return y}
-const groundY=(x,z)=>shape(x,z,sidePad(x,z,LMK.length?padLM(x,z,rawH(x,z)):rawH(x,z)));
+const groundY=(x,z)=>sideCap(x,z,shape(x,z,sidePad(x,z,LMK.length?padLM(x,z,rawH(x,z)):rawH(x,z))));
 function at(s,o={}){s=Math.min(C.len-.01,Math.max(0,s));let i=Math.min(C.n-2,s/C.len*C.n|0);while(i>0&&C.s[i]>s)i--;while(i<C.n-2&&C.s[i+1]<=s)i++;
   const t=(s-C.s[i])/(C.s[i+1]-C.s[i]||1),a=Math.max(0,i-1),d=Math.min(C.n-1,i+2),t2=t*t,t3=t2*t,k0=(-t3+2*t2-t)/2,k1=(3*t3-5*t2+2)/2,k2=(-3*t3+4*t2+t)/2,k3=(t3-t2)/2,X=C.x,Y=C.y,Z=C.z;
   o.x=X[a]*k0+X[i]*k1+X[i+1]*k2+X[d]*k3;o.z=Z[a]*k0+Z[i]*k1+Z[i+1]*k2+Z[d]*k3;o.y=Y[a]*k0+Y[i]*k1+Y[i+1]*k2+Y[d]*k3;const dx=mix(C.tx[i],C.tx[i+1],t),dz=mix(C.tz[i],C.tz[i+1],t),l=Math.hypot(dx,dz)||1;o.dx=dx/l;o.dz=dz/l;o.g=mix(C.tg[i],C.tg[i+1],t);
@@ -154,7 +154,7 @@ async function build(n){const{z,x,y}=n,c0=C;if(z>=16&&LIVE&&farIdx(n.cx,n.cz)[0]
   const N=z<=12?64:z>17?30:z>=17?56:z>=15?40:32,S=N+3,pos=new Float32Array(S*S*3),uv=new Float32Array(S*S*2),nor=new Float32Array(S*S*3),idx=[];
   const span=256/q,ox=(x%q)*span,oy=(y%q)*span,sp=n.size/N,Hs=new Float32Array((N+3)*(N+3));
   for(let j=-1;j<=N+1;j++){if(z>=15&&j%8===7){await brk();if(C!==c0||nodes.get(n.k)!==n)return}for(let i=-1;i<=N+1;i++){const wx=n.cx+(i/N-.5)*n.size,wz=n.cz+(j/N-.5)*n.size;
-    let v=patch(h,256,256,ox+i/N*span-.5,oy+j/N*span-.5)[0];if(z>=13&&LMK.length)v=padLM(wx,wz,v);if(z>=15)v=sidePad(wx,wz,v,z>16?0:sp);v=z>=15?shape(wx,wz,v,z>16?0:sp*.7):z>=13?shape(wx,wz,v,sp):v;Hs[(j+1)*S+i+1]=v}}
+    let v=patch(h,256,256,ox+i/N*span-.5,oy+j/N*span-.5)[0];if(z>=13&&LMK.length)v=padLM(wx,wz,v);if(z>=15)v=sidePad(wx,wz,v,z>16?0:sp);v=z>=15?shape(wx,wz,v,z>16?0:sp*.7):z>=13?shape(wx,wz,v,sp):v;if(z>=15)v=sideCap(wx,wz,v,z>16?0:sp);Hs[(j+1)*S+i+1]=v}}
   for(let j=0;j<S;j++)for(let i=0;i<S;i++){const a=Math.min(N,Math.max(0,i-1)),b=Math.min(N,Math.max(0,j-1)),edge=i<1||j<1||i>N+1||j>N+1,o=j*S+i,H=(p,r)=>Hs[(r+1)*S+p+1];
     pos[o*3]=(a/N-.5)*n.size;pos[o*3+1]=H(a,b)-(edge?n.size*.02+2:0);pos[o*3+2]=(b/N-.5)*n.size;uv[o*2]=a/N;uv[o*2+1]=b/N;
     const nx=H(a-1,b)-H(a+1,b),nz=H(a,b-1)-H(a,b+1),l=Math.hypot(nx,2*sp,nz);nor[o*3]=nx/l;nor[o*3+1]=2*sp/l;nor[o*3+2]=nz/l;
