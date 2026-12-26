@@ -25,7 +25,7 @@ function buildRider(){if(rider)scene.remove(rider.root);rider=makeRider({jersey:
 const SE={now:0,sakura:1,momiji:2};
 async function openCourse(d){app.st='load';$('ride').disabled=true;$('ride').textContent='地形を準備中';def=d;SEASON.value=SE[own.s]||0;
   const ll=d.ll;try{await makeCourse(d.id,d.name,ll,d.hw||3,d.eles,d.note)}catch(e){ask('このコースは作れませんでした','別の道でお試しください。');if(d!==NIHON)return openCourse(NIHON);throw e}
-  resetWorld();app.s=Math.min(30,C.len*.1);app.v=0;ui.course();weather();prefetch().then(v=>{if(!v||C.id!==d.id)return;$('cnote').textContent=(C.note||'')+(v.n?` 建物${v.n.toLocaleString()}棟を再現。`:'')});app.st='home';heroCam();placeRider(0);
+  resetCity();await Promise.race([prefetch(),new Promise(r=>setTimeout(r,6000))]);widths();resetWorld();app.s=Math.min(30,C.len*.1);app.v=0;ui.course();weather();prefetch().then(v=>{if(!v||C.id!==d.id)return;$('cnote').textContent=(C.note||'')+(v.n?` 建物${v.n.toLocaleString()}棟を再現。`:'')});app.st='home';heroCam();placeRider(0);
   const t0=performance.now();const w=()=>{if(terrReady()||performance.now()-t0>25000){$('ride').disabled=false;$('ride').textContent='走る'}else setTimeout(w,300)};w()}
 function applyQ(){const q=+set.q;density=[.35,.7,1][q];sun.castShadow=q>0;ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1.2,1.7][q]));LODK=[.8,1.05,1.25][q];resize()}
 function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(C){if(app.st==='home')ui.course();}}
