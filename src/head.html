@@ -2,7 +2,8 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>みちライド｜無料β</title>
-<meta name="description" content="みちライドは、実在の道を3Dで走る室内サイクリングアプリの無料β版。日本平を航空写真と標高データから再現し、富士山を見ながら登る。スマートトレーナーの勾配制御、地図でのコース選択、ライドポイントのショップ、愛車スキャンを備えたバーチャルライドゲーム。">
+<meta name="description" content="地図から走りたい道を選んで、室内で3Dサイクリング。みちライド無料β版は、スマートトレーナーでの走行と、機器がいらない体験走行に対応しています。">
+<style>/*LEAFLET_STYLES*/</style>
 <meta name="theme-color" content="#0b4da2"><meta name="mobile-web-app-capable" content="yes">
 <style>
 :root{color-scheme:light;--b:#0b4da2;--bd:#083a7c;--y:#ffd21a;--ink:#10202e;--w:#fff;--g:#e9eef3;--num:'Barlow Condensed','Arial Narrow',sans-serif}
@@ -32,10 +33,10 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 .navs{display:flex;background:var(--b);color:#fff}.navs button{flex:1 1 auto;border-radius:0;font-size:14.5px;white-space:nowrap;min-height:50px;padding:0 4px}.navs button+button{border-left:1px solid #ffffff40}
 @media(orientation:landscape) and (max-height:520px){#sheet{width:min(56%,440px)}#cnote{display:none}#hprof{height:36px}.navs button{min-height:44px}.facts{margin-top:4px}}
 </style>
-<div id="home" class="scr">
-  <div class="top"><h1 class="board">みちライド<small>β 1</small></h1><button class="sec" id="about" aria-label="使い方と利用規約">案内</button><button class="gem" id="gemb" aria-label="ライドポイント"><i></i><span class="gems">0</span></button><button class="sec" id="setb">設定</button></div>
+<div id="home" class="scr" hidden>
+  <div class="top"><h1 class="board">みちライド<small>β 2</small></h1><button class="sec" id="about" aria-label="使い方と利用規約">案内</button><button class="gem" id="gemb" aria-label="ライドポイント"><i></i><span class="gems">0</span></button><button class="sec" id="setb">設定</button></div>
   <div id="sheet"><canvas id="hprof"></canvas><div class="in">
-    <button id="mapSwitch" title="外部地図の設定">内蔵地図</button><h2 id="cname">読み込み中</h2><p id="cnote"></p>
+    <button id="mapSwitch" title="外部地図の設定">地図設定</button><h2 id="cname">読み込み中</h2><p id="cnote"></p>
     <div class="facts"><div><span id="fd">–</span><small>距離</small></div><div><span id="fu">–</span><small>獲得標高</small></div><div><span id="fg">–</span><small>平均勾配</small></div></div>
     <div id="btState" role="status">機器がなくても体験できます</div><div class="row"><button class="pri go" id="ride" disabled>地形を準備中</button><button class="ghost" id="conn" style="color:var(--b)">機器を接続</button></div><button class="ghost" id="cont" hidden style="width:100%;margin-top:8px;color:var(--b)"></button>
   </div><div class="navs"><button id="mapb">道を選ぶ</button><button id="shopb">ショップ</button><button id="scanb">愛車スキャン</button><button id="histb">記録</button></div></div>
@@ -73,9 +74,6 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 .items{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;margin:8px 0 20px}.it{background:var(--g);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.it.on{box-shadow:0 0 0 3px var(--b)}
 .sw{height:74px;border-radius:8px}.it b{line-height:1.25}.it button{background:#fff;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:5px}.it.on button{background:var(--b);color:#fff}
 .modal h3{margin:0;font-size:17px;font-weight:900}.st label{display:block;padding:12px 0;border-bottom:1px solid #d5dde4;font-weight:700}.st input[type=range]{width:100%;accent-color:var(--b);height:36px}.st select{font:inherit;min-height:44px;width:100%;border:2px solid #b9c5cf;border-radius:8px;background:#fff;color:var(--ink);padding:0 8px}
-#mapv{padding:0;display:flex;flex-direction:column;overflow:hidden}#mapv .hd{margin:0;padding:max(8px,env(safe-area-inset-top)) 12px 8px}#leaf{flex:1;background:#dfe7ec}
-#mapv form{display:flex;gap:8px;padding:0 12px 8px}#mapv input{flex:1;min-height:44px;border:2px solid #b9c5cf;border-radius:8px;padding:0 10px;background:#fff;color:var(--ink)}
-.mb{padding:10px 12px max(12px,env(safe-area-inset-bottom))}.pin{width:28px;height:28px;border-radius:50%;background:var(--b);border:3px solid #fff;color:#fff;font:700 15px/22px var(--num);text-align:center;box-shadow:0 1px 5px #0006}
 .saved{display:flex;gap:8px;overflow-x:auto;margin-top:8px}.saved button{flex:none;background:var(--g)}
 #res .big{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 10px;margin:14px 0 18px;font:700 33px/1 var(--num);white-space:nowrap}#res .big small{display:block;font:500 13px/1.6 'Zen Kaku Gothic New',sans-serif;color:#4a5b69}
 #res .board{padding:16px 20px;margin-bottom:12px}#res .board h2{font-size:26px;font-weight:900}
@@ -98,10 +96,7 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
   <label>データにない小物<select id="es"><option value="1">雰囲気で置く</option><option value="0">置かない</option></select><span class="note">電柱、塀、駐車中の車、カーブミラー、脇道の「止まれ」です。歩道、横断歩道、信号、店名は、地図データにある場所だけに出ます。</span></label>
   <label>画質<select id="ql"><option value="2">きれい</option><option value="1">標準</option><option value="0">軽い</option></select></label>
   <p class="note" style="padding-top:12px">速度は体重、勾配、空気抵抗から計算しています。天気データ：<a href="https://open-meteo.com/">Open-Meteo</a></p></div></div>
-<div id="mapv" class="scr modal" hidden><div class="hd"><h2>道を選ぶ</h2><button class="ghost x">閉じる</button></div>
-  <form id="sf"><input id="sq" type="search" placeholder="地名で探す（例：日本平）" aria-label="地名で探す"><button class="ghost" style="color:var(--b)">探す</button></form>
-  <div id="leaf"></div><div class="mb"><p id="mi">地図をタップして、スタート、通過点、ゴールの順に置いてください。</p><div class="row" id="mrow"><button class="ghost" id="mu">一つ戻す</button><button class="ghost" id="mr">逆向き</button><button class="ghost" id="mp">大きな道</button><button class="pri" id="mg" disabled>この道を走る</button></div>
-  <div class="row"><button class="ghost" id="gpx">GPXファイルから作る</button></div><div class="saved" id="saved"></div><div id="mapNotice" class="note" hidden>経路 © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap contributors</a> · OSRM / FOSSGIS · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/fixthemap">地図の修正</a></div></div></div>
+<!-- MAP -->
 <div id="histv" class="scr modal" hidden><div class="wrap"><div class="hd"><h2>記録</h2><button class="ghost x">閉じる</button></div><div id="histc"></div></div></div>
 <div id="scan" class="scr modal" hidden><div class="wrap"><div class="hd"><h2>愛車スキャン</h2><button class="ghost x">閉じる</button></div><div id="scanc"></div></div></div>
 <div id="res" class="scr modal" hidden><div class="wrap"><div class="board"><h2 id="rt"></h2><p id="rs"></p><p id="saveResult" role="status"></p></div><p role="alert" id="loadResult"></p><div class="big" id="rb"></div><div class="row"><button class="pri go" id="rh">ホームへ</button><button class="ghost" id="rx">記録を保存（TCX）</button></div></div></div>
@@ -109,7 +104,7 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 <div id="attr"><a target="_blank" rel="noopener" href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>・<a target="_blank" rel="noopener" href="https://www.mlit.go.jp/plateau/">PLATEAU</a>（加工） © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>　<button id="credits">出典・規約</button></div>
 <!-- INFO -->
 <script type="importmap">{"imports":{"three":"THREE_MODULE"}}</script>
-<script>/*DATA*/</script>
+<script>/*LEAFLET_JS*/</script>
 <script type="module">
 import * as THREE from 'three';
 const $=i=>document.getElementById(i);

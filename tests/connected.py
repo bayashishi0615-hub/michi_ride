@@ -1,8 +1,7 @@
 """End-to-end Chromium with synthetic FTMS, no network, no real trainer."""
-from pathlib import Path
+from map_fixture import MapFixture, SITE, open_gpx
 from playwright.sync_api import sync_playwright
 import os, xml.etree.ElementTree as ET
-html=Path(__file__).resolve().parents[1]/'index.html'
 mock="""
 const link=new EventTarget(),bike=new EventTarget(),cp=new EventTarget();
 const emit=(ch,b)=>{ch.value=new DataView(Uint8Array.from(b).buffer);ch.dispatchEvent(new Event('characteristicvaluechanged'))}
@@ -25,21 +24,25 @@ with sync_playwright() as p:
  def make():
   tab=b.new_page(viewport={'width':680,'height':350},has_touch=True)
   tab.set_default_timeout(60000)
-  tab.route('**/*',lambda r:r.fulfill(path=html,content_type='text/html;charset=utf-8') if r.request.url.startswith('http://localhost/') else r.abort())
+  tab.add_init_script("localStorage.setItem('michiBeta.online','0')")
   return tab
- no=make()
+ no=make();MapFixture(no)
  no.add_init_script("HTMLCanvasElement.prototype.getContext=()=>null")
- no.goto('http://localhost/')
+ no.goto(SITE)
  no.wait_for_selector('#tryBoot')
  assert 'WebGL 2' in no.inner_text('#bootHint')
  print('PASS: WebGL failure + retry')
  no.close()
- t=make()
+ t=make();fixture=MapFixture(t)
  errors=[]
  t.on('pageerror',lambda e:errors.append(str(e)[:160]))
  t.add_init_script(mock)
- t.goto('http://localhost/?light')
+ t.goto(SITE+'?light=1')
  t.wait_for_selector('#boot',state='hidden')
+ t.wait_for_selector('#mapEnable')
+ open_gpx(t)
+ assert not fixture.requests,fixture.requests[:3]
+ print('PASS: explicit map opt-out and offline GPX')
  def click(k):t.locator(k).evaluate('(e)=>e.click()')
  def out():print(t.locator('body').inner_text()[:240],errors)
  click('#conn');t.wait_for_function("document.querySelector('#ride').textContent==='実機で走る'");out()
@@ -73,6 +76,6 @@ with sync_playwright() as p:
  codes=[c[0] for c in t.evaluate('calls')]
  print('FTMS command codes',codes)
  assert codes[:2]==[0,7] and codes[-2:]==[8,1]
- assert not errors,errors
+ assert not errors and not fixture.requests,(errors,fixture.requests[:3])
  print('PASS: opt-in FTMS and pause')
  b.close()

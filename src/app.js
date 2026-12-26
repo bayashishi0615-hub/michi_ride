@@ -1,7 +1,7 @@
 /* ===== アプリ本体 ===== */
 await store.init();
 window.syncMichi=()=>store.flush();
-const set=Object.assign({weight:65,bike:8.5,diff:50,time:'day',wx:'clear',snd:1,q:1,proj:'car',mode:'sim',erg:150,ap:1,est:1},store.get('set',{}));
+const set=Object.assign({weight:65,bike:8.5,diff:50,time:'day',wx:'clear',snd:1,q:1,proj:'bike',mode:'sim',erg:150,ap:1,est:1},store.get('set',{}));
 const own=Object.assign({gems:0,items:['j.white','f.white','s.now'],j:'white',f:'white',s:'now'},store.get('own',{}));
 let scanData=store.get('scan',null),scanObj=null;
 const savedQuality=set.q;
@@ -23,10 +23,7 @@ function profile(c,s){const w=c.clientWidth,h=c.clientHeight,d=Math.min(2,device
   if(s>=0){const x=s/C.len*w,a=at(s);g.fillStyle='#10202e';g.fillRect(x-1,0,2,h);g.beginPath();g.arc(x,Y(a.y),6,0,7);g.fill();g.fillStyle='#ffd21a';g.beginPath();g.arc(x,Y(a.y),3.5,0,7);g.fill()}}
 
 /* --- 起動とコース --- */
-const NIHON={id:'nihondaira',name:'日本平',note:'清水側の市街地から農道を抜けて山頂へ。晴れた日は正面に富士山。',hw:2.5,ll:DATA.route};
-
-const FLAT={id:'nihon-flat',name:'清水・平坦練習',note:'日本平の序盤を勾配 0% に調整した練習用の道です。',hw:2.5,ll:DATA.route.slice(0,35),eles:DATA.route.slice(0,35).map(()=>8)};
-let rider,ghost,def=NIHON;
+let rider,ghost;
 function buildRider(){if(rider)disposeRider(rider);const t0=performance.now();rider=makeRider({jersey:own.j,frame:own.f,scan:own.f==='scan'?scanObj:null});app.rt=performance.now()-t0;scene.add(rider.root);if(!ghost){ghost=makeRider({ghost:true});scene.add(ghost.root);ghost.root.visible=false}}
 const SE={now:0,sakura:1,momiji:2};
 
@@ -36,13 +33,17 @@ async function openCourse(d){
   loadingCourse=true;
   $('bootTitle').textContent=d.name+'を準備中';
   bootView.step(42,'距離と勾配を計算しています。');
-  app.st='load';app.ready=false;$('ride').disabled=true;def=d;SEASON.value=SE[own.s]||0;
+  app.st='load';app.ready=false;$('home').hidden=true;$('ride').disabled=true;SEASON.value=SE[own.s]||0;
   try{
-    await makeCourse(d.id,d.name,d.ll,d.hw||3,d.eles,d.note);
+    if(!rider){
+      await scanInit();if(own.f==='scan'&&!scanObj)own.f='white';
+      buildRider();
+    }
+    await makeCourse(d.id,d.name,d.ll,Math.min(d.hw||2.2,2.4),d.eles,d.note);
     resetCity();await landmarks();
     bootView.step(60,mapAllowed()?'道路と街並みを取得しています。':'道路を組み立てています。');
     await loadReal();resetWorld();await buildLM();
-    app.s=Math.min(30,C.len*.1);app.v=0;ui.course();weather();noteReal();app.st='home';
+    app.s=Math.min(30,C.len*.1);app.v=0;weather();app.st='home';
     heroCam();placeRider(0);linkUI();
     bootView.step(85,'地形とライダーを描画しています。');
     const start=performance.now();
@@ -50,32 +51,82 @@ async function openCourse(d){
     while(!terrReady()&&performance.now()-start<12000&&!halted)await new Promise(r=>setTimeout(r,150));
     if(halted)return;
     if(![...nodes.values()].some(n=>n.mesh))throw Error('地形を表示できませんでした。');
-    app.ready=true;linkUI();bootView.ready();
-    $('mapSwitch').textContent=mapAllowed()?'外部地図 オン':'内蔵地図';
+    // Failed requests must never displace a saved course. Reopen an identical
+    // route under its existing ID, so best times and resumes stay attached.
+    const list=store.get('courses',[]);
+    if(list[0]?.id!==d.id)store.set('courses',[d,...list.filter(c=>c.id!==d.id)].slice(0,12));
+    $('home').hidden=false;
+    app.ready=true;ui.course();noteReal();linkUI();bootView.ready();
+    $('mapSwitch').textContent=mapAllowed()?'地図設定':'外部地図 オフ';
     $('mapSwitch').onclick=bootView.help;
   }catch(e){
     console.warn('course',e);
-    if(d===NIHON){
-      if(LIVE){LIVE=false;loadingCourse=false;return await openCourse(NIHON)}
-      bootView.fail('内蔵コースを表示できません。画質を下げてお試しください。');return
-    }
-    loadingCourse=false;
-    await openCourse(NIHON);
-    ask('コースを作れませんでした','日本平に戻りました。距離・標高データと通信環境を確認してください。')
+    if(halted)return;
+    app.ready=false;app.st='load';
+    resetMapTasks();resetCity();[...nodes.values()].forEach(killNode);C=null;
+    bootView.ready();open_('mapv');
+    const reason=String(e?.message||'');
+    ask('この道を準備できませんでした',
+      reason.includes('標高')?'標高データを取得できません。通信状態を確認してもう一度試すか、地点を変更してください。':
+      '経路や通信状態を確認し、短い区間で試してください。標高付きのGPXも使えます。');
   }finally{loadingCourse=false}
 }
 /* 実データを読み、道の位置と幅を合わせてから世界を作る */
-async function loadReal(){const c0=C,v=V,w=ms=>new Promise(r=>setTimeout(r,ms));C.rw=new Float32Array(C.n).fill(C.hw);$('ride').textContent='道のデータを読み込み中';if(!mapAllowed()){v.ready=1;v.bad=set.est?1:0;fitRoad();await netAdd([]);return}await Promise.race([prefetch(),w(11000)]);if(C!==c0)return;fitRoad();v.ready=1;let k=0;{const R=[];for(const q of v.q){R.push(...q.r);useTile({b:q.b,r:[]});if(++k%3===0)await brk()}v.q=[];await netAdd(R);if(C!==c0)return}$('ride').textContent='街の情報を読み込み中';const pl=plLoad().catch(()=>false);const o=Promise.all([osmLoad().catch(()=>false),Promise.race([pl,w(8500)])]).then(r=>r[0]);pl.then(()=>{if(C===c0)noteReal()});const r=await Promise.race([o,w(10000)]);if(r===undefined)o.then(ok=>{if(ok&&C===c0){[...segs.values()].forEach(killSeg);noteReal()}});$('ride').textContent='地形を準備中'}
-function noteReal(){const v=V,a=[];if(betaOnline()&&!LIVE)a.push('外部地図に未接続');if(v.n&&LIVE)a.push(`建物${v.n.toLocaleString()}棟`);if(v.edge)a.push(`道幅${Math.round(v.edge*100)}%`);if(v.pn+v.p2)a.push(`PLATEAU${(v.p2?`立体${v.p2.toLocaleString()}棟・`:'')+`高さ${v.pn.toLocaleString()}棟`}`);if(v.osmN)a.push(`店や信号など${v.osmN}件`);$('cnote').textContent=(C.note||'')+(a.length?` 実データ：${a.join('、')}。`:'')}
+async function loadReal(){
+  const course=C,v=V,wait=ms=>new Promise(done=>setTimeout(done,ms));
+  C.rw=new Float32Array(C.n).fill(C.hw);
+  if(!mapAllowed()){v.ready=1;v.bad=set.est?1:0;fitRoad();await netAdd([]);return}
+
+  // Fetch lane tags while the GSI tiles load. Apply only after fitting the
+  // centerline, and never let an old route finish updating a new one.
+  const current=()=>C===course&&V===v&&mapAllowed();
+  const tags=osmFetch().catch(()=>null);
+  await Promise.race([prefetch(),wait(11000)]);
+  if(!current())return;
+  fitRoad();v.ready=1;
+  const apply=data=>{
+    if(!data||!current())return false;
+    try{osmApply(data);return true}catch(_){v.osm=null;applyRoads();return false}
+  };
+  bootView.step(71,'車線と交差点を確認しています。');
+  const buildings=plLoad().catch(()=>null);
+  buildings.then(()=>{if(current())noteReal()});
+  const data=await Promise.race([tags,wait(5500)]);
+  if(!current())return;
+  apply(data);
+  const roads=[];
+  let k=0;
+  for(const tile of v.q){
+    roads.push(...tile.r);useTile({b:tile.b,r:[]});
+    if(++k%3===0)await brk();
+  }
+  v.q=[];
+  await netAdd(roads);
+  if(!current())return;
+  if(data===undefined)tags.then(late=>{
+    // Avoid changing the ground under a moving rider. The response is also
+    // cached for the next visit to this course.
+    if(app.st!=='ride'&&apply(late)){
+      [...segs.values()].forEach(killSeg);noteReal();
+    }
+  });
+  bootView.step(78,'地形を準備しています。');
+}
+function noteReal(){const v=V,a=[];if(betaOnline()&&!LIVE)a.push('外部地図に未接続');if(v.n&&LIVE)a.push(`建物${v.n.toLocaleString()}棟`);if(v.edge)a.push(`道路縁を${Math.round(v.edge*100)}%の地点で照合`);if(v.pn+v.p2)a.push(`PLATEAU${(v.p2?`立体${v.p2.toLocaleString()}棟・`:'')+`高さ${v.pn.toLocaleString()}棟`}`);if(v.osmN)a.push(`道路・店・信号など${v.osmN}件`);$('cnote').textContent=(C.note||'')+(a.length?` 実データ：${a.join('、')}。`:'')}
 function applyQ(){const q=+set.q;density=[.35,.7,1][q];sun.castShadow=q>0;ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1.2,1.7][q]));LODK=[.8,1.05,1.25][q];resize()}
 function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(C){if(app.st==='home'){ui.course();noteReal()};}}
 addEventListener('resize',resize);
 
 /* --- カメラ --- */
 const cp=new THREE.Vector3,ct=new THREE.Vector3,o1={},o2={},o3={};let hero=0;
-function heroCam(){hero=0;if(C.id==='nihondaira'){const a=at(C.len*.9);cp.set(a.x-560,a.y+210,a.z+900);const f=toXZ(35.3606,138.7274);ct.set(f[0]-1500,900,f[1])}else{const a=at(C.len*.02),b=at(Math.min(C.len,400));cp.set(a.x-a.dx*60-a.dz*40,a.y+45,a.z-a.dz*60+a.dx*40);ct.set(b.x,b.y,b.z)}cam.position.copy(cp);cam.lookAt(ct)}
+function heroCam(){
+  hero=0;
+  const a=at(C.len*.02),b=at(Math.min(C.len,220));
+  cp.set(a.x-a.dx*60-a.dz*40,a.y+45,a.z-a.dz*60+a.dx*40);
+  ct.set(b.x,b.y,b.z);cam.position.copy(cp);cam.lookAt(ct)
+}
 function camera(dt){
-  if(app.st==='home'||app.st==='done'){hero+=dt;const port=cam.aspect<1;cam.fov=C.id==='nihondaira'?(port?34:27):50;cam.updateProjectionMatrix();cam.position.set(cp.x+Math.sin(hero*.05)*60,cp.y+Math.sin(hero*.07)*8,cp.z);cam.lookAt(ct);if(port)cam.rotateX(-.09);else cam.rotateX(-.03);return}
+  if(app.st==='home'||app.st==='done'){hero+=dt;const port=cam.aspect<1;cam.fov=50;cam.updateProjectionMatrix();cam.position.set(cp.x+Math.sin(hero*.05)*60,cp.y+Math.sin(hero*.07)*8,cp.z);cam.lookAt(ct);if(port)cam.rotateX(-.09);else cam.rotateX(-.03);return}
   const f=app.cam===1?(cam.aspect<1?80:72):cam.aspect<1?70:58;if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}
   const p=rider.root.position,a=at(app.s-3,o2),b=at(app.s+9,o3);let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
   const fp=app.cam===1;if(FPV.value!==+fp){FPV.value=+fp;rider.head(!fp);$('hud').classList.toggle('fp',fp);cam.near=fp?.09:.5;cam.updateProjectionMatrix()}
@@ -84,7 +135,7 @@ function camera(dt){
   const D=app.cam===2?16:cam.aspect<1?5.6:4.6,H=app.cam===2?8:2.15,tx=p.x-dx*D-dz*.55,tz=p.z-dz*D+dx*.55,back=at(app.s-D,o2);const ty=Math.max(back.y+H*.8,p.y+H,groundY(tx,tz)+.9);
   const k=app.snap?1:1-Math.exp(-dt*5);app.snap=0;cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*7,p.y+(app.cam===2?0:cam.aspect>1.3?.35:1.25)+(b.y-p.y)*.45,p.z+dz*7)}
 let lean=0,yaw=null,fpY=0;const fv=new THREE.Vector3;
-function pose(r,s,dt,v,cad){const a=at(s,o1),b=at(s+6,o2);const lx=-a.dz*-1.1,lz=a.dx*-1.1;r.root.position.set(a.x+lx,a.y+.005,a.z+lz);r.root.rotation.order='YXZ';let ty=Math.atan2(a.dx,a.dz),yr=0;if(r===rider){if(yaw===null||app.snap||dt===0)yaw=ty;const df=((ty-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,st=df*(1-Math.exp(-dt*9));yaw+=st;yr=dt>0?st/dt:0;ty=yaw}r.root.rotation.y=ty;r.root.rotation.x=-Math.atan(a.g);
+function pose(r,s,dt,v,cad){const a=at(s,o1),b=at(s+6,o2);const offset=-Math.min(1.1,(C.hw+a.r)*.48),lx=-a.dz*offset,lz=a.dx*offset;r.root.position.set(a.x+lx,a.y+.005,a.z+lz);r.root.rotation.order='YXZ';let ty=Math.atan2(a.dx,a.dz),yr=0;if(r===rider){if(yaw===null||app.snap||dt===0)yaw=ty;const df=((ty-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,st=df*(1-Math.exp(-dt*9));yaw+=st;yr=dt>0?st/dt:0;ty=yaw}r.root.rotation.y=ty;r.root.rotation.x=-Math.atan(a.g);
   if(r===rider){const L=Math.max(-.36,Math.min(.36,Math.atan(-yr*v/9.8)));lean+=(L-lean)*Math.min(1,dt*2.6)}r.step(dt,v,cad,a.g,r===rider?lean:0);return a}
 /* 脚の回転：実測rpmがあればそれを、無ければ出力と勾配から推定（画面のrpm表示には使わない） */
 let legCad=0;
@@ -338,50 +389,19 @@ async function scDone(){let{p,c}=sc;if(p.front[0]<p.rear[0])return ask('自転�
   const ok=Object.entries(q).every(([k,v])=>Math.hypot(v[0]-BASE[k][0],v[1]-BASE[k][1])<.3);if(!ok)return ask('骨組みが自転車の形から外れています','丸の位置をもう一度合わせてください。触ると場所の名前が出ます。');
   const m=[p.rear[0]+.5*ex[0]-.34*ey[0],p.rear[1]+.5*ex[1]-.34*ey[1],ex[0],ex[1],ey[0],ey[1]];scanData={src:c.toDataURL('image/jpeg',.8),pts:q,m};if(!store.set('scan',scanData))return;const stored=await store.flush();await scanInit();own.f='scan';ui.gems();buildRider();placeRider(0);$('scan').hidden=true;ask('愛車ができました',stored?'次に走るときから、この自転車で走ります。':'この端末に保存できません。記録画面からバックアップしてください。',[['閉じる'],['走る',()=>{closeAll();if(app.st==='home'&&!$('ride').disabled)start()},'pri']])}
 
-/* --- 地図で選ぶ --- */
-let map,pts=[],marks=[],line,found=null,seq=0;
-
-const css=(t,a)=>new Promise((ok,ng)=>{const e=Object.assign(document.createElement(t),a);const timer=setTimeout(()=>{e.remove();ng(Error('timeout'))},11000);e.onload=()=>{clearTimeout(timer);ok()};e.onerror=()=>{clearTimeout(timer);ng()};document.head.append(e)});
-const offline=()=>{
-  $('leaf').innerHTML='<div class="warn" style="margin:14px"><b>内蔵コースで走れます</b><p>'+(betaOnline()?'外部地図を読み込めませんでした。通信状態を確認してください。':'全国の地図で道を探すには「案内」から外部地図をオンにしてください。')+'</p><button class="linkbtn" id="mapHelp">案内を開く</button></div>';
-  $('mapHelp').onclick=bootView.help;$('mrow').hidden=$('sf').hidden=true;
-  $('mi').textContent='下の一覧から選んでください。';
-};
-let nextRoute=0,routingTimer,routeAbort,openingMap=false;
-async function openMap(){$('mp').textContent=set.proj==='car'?'大きな道':'自転車向き';savedList();if(!mapAllowed())return offline();$('mapNotice').hidden=false;if(openingMap)return;if(map)return setTimeout(()=>map.invalidateSize(),50);
-  openingMap=true;try{const u='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';await Promise.all([css('link',{rel:'stylesheet',href:u+'leaflet.css'}),css('script',{src:u+'leaflet.js'})])}catch(_){return offline()}finally{openingMap=false}
-  $('mrow').hidden=$('sf').hidden=false;$('leaf').replaceChildren();map=L.map('leaf',{zoomControl:false}).setView([34.982,138.478],14);const a='<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>';const s=L.tileLayer(GSI+'std/{z}/{x}/{y}.png',{minZoom:9,maxZoom:18,attribution:a}).addTo(map);L.control.layers({地図:s,写真:L.tileLayer(GSI+'seamlessphoto/{z}/{x}/{y}.jpg',{minZoom:9,maxZoom:18,attribution:a})}).addTo(map);map.on('click',e=>{if(pts.length>=20)return $('mi').textContent='地点は20か所までです。';pts.push([e.latlng.lat,e.latlng.lng]);route()})}
-async function route(){const me=++seq;clearTimeout(routingTimer);routeAbort?.abort();marks.forEach(m=>m.remove());marks=pts.map((p,i)=>L.marker(p,{draggable:true,icon:L.divIcon({className:'',iconSize:[28,28],html:`<div class="pin">${i?i===pts.length-1?'G':i:'S'}</div>`})}).addTo(map).on('dragend',e=>{const q=e.target.getLatLng();pts[i]=[q.lat,q.lng];route()}));line?.remove();found=null;$('mg').disabled=true;
-  if(pts.length<2){$('mi').textContent=pts.length?'次にゴールをタップしてください。':'地図をタップして、スタート、通過点、ゴールの順に置いてください。';return}$('mi').textContent='道を探しています';
-
-  routingTimer=setTimeout(()=>findRoute(me),Math.max(350,nextRoute-performance.now()))
-}
-async function findRoute(me){
-  if(me!==seq||!mapAllowed()||$('mapv').hidden)return;
-  nextRoute=performance.now()+1100;
-  routeAbort=new AbortController();
-  const request=routeAbort;
-  const timeout=setTimeout(()=>request.abort(),10000);
-  try{const r=await fetch(`https://routing.openstreetmap.de/routed-${set.proj}/route/v1/driving/${pts.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)).join(';')}?overview=full&geometries=geojson&continue_straight=true`,{signal:routeAbort.signal,credentials:'omit',referrerPolicy:'origin'}),j=await r.json();if(me!==seq)return;if(j.code!=='Ok')throw 0;
-    const R=j.routes[0],ll=R.geometry.coordinates.map(c=>[c[1],c[0]]);line=L.polyline(ll,{color:'#0b4da2',weight:7,opacity:.85}).addTo(map);if(R.distance<150)return $('mi').textContent='短すぎます。もう少し先をゴールにしてください。';if(R.distance>120000)return $('mi').textContent='長すぎます。120km以内にしてください。';found={ll,d:R.distance};$('mi').textContent=`${(R.distance/1000).toFixed(1)} km の道が見つかりました。`;$('mg').disabled=false}
-  catch(_){if(me===seq)$('mi').textContent='経路を取得できません。時間をおいて再試行するか、地点を動かしてください。'}finally{clearTimeout(timeout)}}
-$('mu').onclick=()=>{if(map){pts.pop();route()}};$('mr').onclick=()=>{if(map&&pts.length>1){pts.reverse();route()}};$('mp').onclick=()=>{set.proj=set.proj==='car'?'bike':'car';store.set('set',bootView.light?{...set,q:savedQuality}:set);$('mp').textContent=set.proj==='car'?'大きな道':'自転車向き';if(pts.length>1)route()};
-const place=async q=>{const r=await mapRequest('https://msearch.gsi.go.jp/address-search/AddressSearch?q='+encodeURIComponent(q));return(await r.json())[0]};
-$('sf').onsubmit=async e=>{e.preventDefault();const q=$('sq').value.trim();if(!q||!map)return;$('sq').blur();try{const j=await place(q);if(!j)throw 0;map.setView([j.geometry.coordinates[1],j.geometry.coordinates[0]],15)}catch(_){$('mi').textContent='見つかりませんでした。市町村名から入れてみてください。'}};
-$('mg').onclick=()=>{const f=found;if(!f)return;const n=new Date,name=($('sq').value.trim()||'マイコース')+` ${(f.d/1000).toFixed(1)}km`,k=Math.max(1,Math.ceil(f.ll.length/3000)),d={id:'c'+n.getTime().toString(36),name,note:'地図で選んだコース',hw:set.proj==='car'?3.1:2.5,ll:f.ll.filter((_,i)=>i%k===0||i===f.ll.length-1).map(p=>p.map(v=>+v.toFixed(5)))};if(!store.validCourse(d))return ask('この道を保存できません','距離や地点を変更してください。');store.set('courses',[d,...store.get('courses',[])].slice(0,12));closeAll();openCourse(d)};
-function savedList(){const l=[FLAT,NIHON,{...NIHON,id:'nihondaira-dn',name:'日本平（下り）',note:'山頂から清水の街へ。駿河湾側へ一気に下る。',ll:[...NIHON.ll].reverse()},...store.get('courses',[])];$('saved').replaceChildren(...l.map(d=>{const b=document.createElement('button');b.textContent=d.name;b.onclick=()=>{
-  const go=()=>{closeAll();openCourse(d)};
-  if(/^[cg]/.test(d.id)){
-    if(!mapAllowed()&&!d.eles)return ask('標高の取得が必要です','「案内」から外部地図をオンにし、通信を確認してください。');
-    if(mapAllowed())return ask('保存コースを開きますか？','周辺を表示するため経路の座標を地図サービスに送信します。',[['やめる'],['開く',go,'pri']])
-  }
-  go()
-};if(!/^[cg]/.test(d.id))return b;const w=document.createElement('span'),x=document.createElement('button');w.className='sv';x.textContent='×';x.setAttribute('aria-label',d.name+'を削除');x.onclick=()=>ask(`「${d.name}」を削除しますか？`,'走った記録は残ります。',[['やめる'],['削除する',()=>{store.set('courses',store.get('courses',[]).filter(q=>q.id!==d.id));savedList()},'pri']]);w.append(b,x);return w}))}
+/*MAP_PICKER*/
 
 /* --- 画面の開け閉め --- */
-const closeAll=()=>{++seq;clearTimeout(routingTimer);routeAbort?.abort();return ['shop','sets','mapv','scan','histv'].forEach(i=>$(i).hidden=true)};
+function closeAll(){
+  ++searchId;cancelRoute();$('sf').removeAttribute('aria-busy');
+  for(const i of ['shop','sets','mapv','scan','histv'])$(i).hidden=true;
+}
 function open_(i){closeAll();$(i).hidden=false;({shop,scan,mapv:openMap,histv:history_,sets:devList}[i])?.()}
-document.querySelectorAll('.x').forEach(b=>b.onclick=closeAll);$('gemb').onclick=$('shopb').onclick=()=>open_('shop');$('scanb').onclick=()=>open_('scan');$('mapb').onclick=()=>open_('mapv');$('setb').onclick=()=>open_('sets');$('histb').onclick=()=>open_('histv');$('gpx').onclick=gpxIn;
+document.querySelectorAll('.x').forEach(b=>b.onclick=()=>{
+  if(!$('mapv').hidden&&!$('histv').hidden){$('histv').hidden=true;return}
+  closeAll();
+});
+$('gemb').onclick=$('shopb').onclick=()=>open_('shop');$('scanb').onclick=()=>open_('scan');$('mapb').onclick=()=>open_('mapv');$('setb').onclick=()=>open_('sets');$('histb').onclick=()=>open_('histv');$('gpx').onclick=gpxIn;
 $('md').onchange=e=>{set.mode=e.target.value;sync()};$('eg').oninput=e=>{set.erg=+e.target.value;sync()};$('es').onchange=e=>{set.est=+e.target.value;sync();[...segs.values()].forEach(killSeg)};$('ap').onchange=e=>{set.ap=+e.target.value;sync()};
 const sync=()=>{$('w').value=set.weight;$('wv').textContent=set.weight;$('df').value=set.diff;$('dfv').textContent=set.diff;$('tm').value=set.time;$('wx').value=set.wx;$('sd').value=set.snd;$('md').value=set.mode;$('eg').value=set.erg;$('egv').textContent=set.erg;$('egl').hidden=set.mode!=='erg';$('ap').value=set.ap;$('es').value=set.est;$('ql').value=set.q;store.set('set',bootView.light?{...set,q:savedQuality}:set);linkUI()};
 $('w').oninput=e=>{set.weight=+e.target.value;sync()};$('df').oninput=e=>{set.diff=+e.target.value;sync()};$('tm').onchange=e=>{set.time=e.target.value;weather();sync()};$('wx').onchange=e=>{set.wx=e.target.value;$('wxn').textContent='';weather();sync()};$('sd').onchange=e=>{set.snd=+e.target.value;sync();if(set.snd)audio()};$('ql').onchange=e=>{set.q=+e.target.value;sync();applyQ();[...segs.values()].forEach(killSeg)};
@@ -404,7 +424,7 @@ setInterval(syncRideClock,50);
 function frame(elapsed){
   syncRideClock();
   clock.now+=elapsed;
-  if(!C||app.st==='load')return;
+  if(!C||app.st==='load'||!$('mapv').hidden)return;
   paint+=elapsed;
   if(paint<1/(set.q===2?60:30)-.001)return;
   const dt=Math.min(.1,paint);paint=0;
@@ -433,12 +453,8 @@ function loop(t){
 }
 (async()=>{
   sync();ui.gems();linkUI();mood();
-  bootView.step(25,'内蔵の標高と写真を展開しています。');
-  await initBaked();
-  if(betaOnline()){
-    bootView.step(34,'外部地図に接続しています。');
-    try{const r=await fetch(GSI+'dem_png/14/14493/6490.png',{signal:AbortSignal.timeout(5500),credentials:'omit'});LIVE=r.ok}catch(_){}
-  }
-  await scanInit();if(own.f==='scan'&&!scanObj)own.f='white';applyQ();resize();
-  C=null;buildRider();last=performance.now();requestAnimationFrame(loop);await openCourse(NIHON);
+  LIVE=betaOnline();
+  applyQ();
+  open_('mapv');bootView.ready();
+  last=performance.now();requestAnimationFrame(loop);
 })().catch(e=>{console.error(e);bootView.fail('起動できませんでした。Chrome と WebGL 2 の設定を確認してください。')});

@@ -15,13 +15,14 @@ function farIdx(x,z){let b=1e18,I=0;for(let i=0;i<C.n;i+=6){const d=(C.x[i]-x)**
 function addB(p,code,k){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,ar=0;p.forEach((a,i)=>{const q=p[(i+1)%p.length];ar+=a[0]*q[1]-q[0]*a[1];x0=Math.min(x0,a[0]);x1=Math.max(x1,a[0]);z0=Math.min(z0,a[1]);z1=Math.max(z1,a[1])});
   ar=Math.abs(ar/2);if(ar<6||inLM((x0+x1)/2,(z0+z1)/2))return false;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length],L=Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),n=Math.max(1,Math.ceil(L/3));for(let j=0;j<n;j++){const[d,,I]=nearest(mix(p[i][0],q[0],j/n),mix(p[i][1],q[1],j/n));if(I>=0&&CR[3]<C.rw[I]-.6)return false}}
   const B={p,ar,code,x:(x0+x1)/2,z:(z0+z1)/2,x0,x1,z0,z1};for(let i=Math.floor(x0/30);i<=Math.floor(x1/30);i++)for(let j=Math.floor(z0/30);j<=Math.floor(z1/30);j++)put2(V.bh,i+','+j,B);put2(V.bs,k,B);V.n++;return true}
+// 図式の線幅 vt_width を道路の実幅（m）として扱わない。
 const WD=s=>{s=String(s??'');return/19\.5m以上/.test(s)?20:/13m/.test(s)&&/19/.test(s)?14:/5\.5m.*13m/.test(s)?6.6:/3m.*5\.5m/.test(s)?4:/3m未満/.test(s)?2.6:3.6};
 function vtile(x,y){if(!mapAllowed())return Promise.resolve();const k=x+'/'+y;if(!V.t.has(k)){const v=V;v.t.set(k,(async()=>{if(!mapAllowed())return v.bad++;
     try{const r=await pool(()=>mapRequest(GSI+`optimal_bvmap-v1/16/${x}/${y}.pbf`));if(r.status===404)return v.ok++;if(!r.ok)throw 0;let a=await r.arrayBuffer();const h=new Uint8Array(a,0,2);if(h[0]===31&&h[1]===139)a=await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
       const T=mvt(a);let bn=0;if(V!==v)return;const n=65536,W=q=>[((x+q[0])/n-O.u)*O.k,((y+q[1])/n-O.v)*O.k];
       const Q={b:[],r:[]};for(const f of T.BldA||[])for(const g of f.r){if(++bn%150===0){await brk();if(V!==v)return}const m=g.reduce((s,q)=>[s[0]+q[0]/g.length,s[1]+q[1]/g.length],[0,0]);if(g.length<3||m[0]<0||m[1]<0||m[0]>=1||m[1]>=1)continue;let A=0;g.forEach((q,i)=>{const w=g[(i+1)%g.length];A+=q[0]*w[1]-w[0]*q[1]});if(A<0)continue;
         const p=g.map(W).filter((q,i,l)=>{const w=l[(i+1)%l.length];return Math.hypot(q[0]-w[0],q[1]-w[1])>.15});if(p.length>2)Q.b.push({p,c:W(m),k:+f.a.vt_code||3101})}
-      for(const f of T.RdCL||[]){if(/トンネル/.test(f.a.vt_state||'')||[2704,2714,2724,2734].includes(+f.a.vt_code))continue;const a=+f.a.vt_width,w=a>1&&a<60?a:WD(f.a.vt_rnkwidth);for(const g of f.r)if(g.length>1)Q.r.push({p:g.map(W),w})}
+      for(const f of T.RdCL||[]){if(/トンネル/.test(f.a.vt_state||'')||[2704,2714,2724,2734].includes(+f.a.vt_code))continue;const w=WD(f.a.vt_rnkwidth);for(const g of f.r)if(g.length>1)Q.r.push({p:g.map(W),w})}
       for(const f of T.RdEdg||[]){if([2204,2224].includes(+f.a.vt_code))continue;for(const g of f.r)if(g.length>1)v.ed.push({p:g.map(W)})}
       await Promise.all([[.02,.02],[.98,.02],[.02,.98],[.98,.98],[-.04,.5],[1.04,.5],[.5,-.04],[.5,1.04]].map(q=>needH(...W(q))));if(V!==v)return;if(v.ready){await useTile(Q);if(V!==v)return}else{v.q.push(Q);v.cl.push(...Q.r)}
       for(const f of T.Anno||[]){const t=String(f.a.vt_text||'').replace(/\s/g,'');if(t.length>1&&!/^[-\d.]+$/.test(t)&&f.r[0]){const c=W(f.r[0][0]),[d,I]=farIdx(...c);if(d<160)v.an.push({t,s:C.s[I]})}}

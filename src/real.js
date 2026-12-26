@@ -6,37 +6,146 @@ function tangents(){const n=C.n,a=new Float64Array(n),b=new Float64Array(n),g=ne
 /* 線分を30mの升目に入れて引く */
 const segHash=L=>{const m=new Map;for(const l of L)for(let i=1;i<l.p.length;i++){const a=l.p[i-1],b=l.p[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/15)),s={a,b,l},K=new Set;for(let j=0;j<=n;j++)K.add(CK(mix(a[0],b[0],j/n),mix(a[1],b[1],j/n)));for(const k of K)put2(m,k,s)}return m};
 const near9=(m,x,z,f)=>{const i=Math.floor(x/30),j=Math.floor(z/30);for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const s of m.get((i+a)+','+(j+b))||[])f(s)};
-function fitRoad(){const n=C.n,cl=segHash(V.cl),ed=segHash(V.ed);C.rw=new Float32Array(n);C.ex=new Float32Array(n);C.sw={'-1':new Uint8Array(n),1:new Uint8Array(n)};let hit=0;
-  if(V.cl.length){const off=new Float64Array(n).fill(NaN),wd=new Float64Array(n).fill(NaN);for(let i=0;i<n;i++){const x=C.x[i],z=C.z[i],tx=C.tx[i],tz=C.tz[i];let b=9.5;near9(cl,x,z,s=>{const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],L=Math.hypot(dx,dz)||1;if(Math.abs((dx*tx+dz*tz)/L)<.86)return;const t=Math.max(0,Math.min(1,((x-s.a[0])*dx+(z-s.a[1])*dz)/L/L)),ex=s.a[0]+dx*t-x,ez=s.a[1]+dz*t-z,d=Math.hypot(ex,ez);if(d<b){b=d;off[i]=-ex*tz+ez*tx;wd[i]=s.l.w}});if(!isNaN(off[i]))hit++}
-    if(hit>n*.25){const o=gauss(med(fillNaN(off,0),9),2.4);for(let i=0;i<n;i++){C.x[i]+=-C.tz[i]*o[i];C.z[i]+=C.tx[i]*o[i]}rehash();
-      /* 両側の道路縁までの距離 */const Lw=new Float64Array(n).fill(NaN),Rw=new Float64Array(n).fill(NaN);for(let i=0;i<n;i++){const x=C.x[i],z=C.z[i],tx=C.tx[i],tz=C.tz[i],best={'-1':15,1:15};near9(ed,x,z,s=>{const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],L=Math.hypot(dx,dz)||1;if(Math.abs((dx*tx+dz*tz)/L)<.7)return;const nx=-tz,nz=tx,D=nx*dz-nz*dx;if(Math.abs(D)<1e-6)return;const ax=s.a[0]-x,az=s.a[1]-z,t=(ax*dz-az*dx)/D,u=(ax*nz-az*nx)/D;if(u<-.02||u>1.02||Math.abs(t)<.5)return;const k=t<0?-1:1;if(Math.abs(t)<best[k])best[k]=Math.abs(t)});if(best[-1]<15)Lw[i]=best[-1];if(best[1]<15)Rw[i]=best[1]}
-      let e2=0;const c=new Float64Array(n).fill(NaN),w=new Float64Array(n).fill(NaN);for(let i=0;i<n;i++)if(!isNaN(Lw[i])&&!isNaN(Rw[i])&&Lw[i]+Rw[i]<26){c[i]=(Rw[i]-Lw[i])/2;w[i]=(Rw[i]+Lw[i])/2;e2++}else if(!isNaN(wd[i]))w[i]=NaN;
-      if(e2>n*.12){V.edge=e2/n;const c1=gauss(med(fillNaN(c,0),7),2),w1=gauss(med(fillNaN(w,3),7),2);for(let i=0;i<n;i++){C.x[i]+=-C.tz[i]*c1[i];C.z[i]+=C.tx[i]*c1[i];C.rw[i]=Math.min(10,Math.max(1.35,w1[i]))}rehash()}
-      else{const w1=gauss(med(fillNaN(wd,5),7),2);for(let i=0;i<n;i++)C.rw[i]=Math.min(8,Math.max(1.35,w1[i]/2))}}}
-  if(C.rw[0]>0){const k=[...C.rw].sort((a,b)=>a-b);C.hw=k[n>>1]}else C.rw.fill(C.hw);clearW()}
+/* OSM では lanes は両方向の合計。一方通行でも複数車線はあり得る。
+   幅は車道の全幅 (m)。地理院の道路縁には歩道や路肩も含む場合がある。 */
+function roadTags(t){
+  const count=x=>/^[1-8]$/.test(x)?+x:0;
+  const oneway=/^(yes|true|1)$/.test(t.oneway)?1:t.oneway==='-1'?-1:0;
+  const forward=count(t['lanes:forward']),back=count(t['lanes:backward']);
+  const lanes=count(t.lanes)||(oneway?(oneway>0?forward:back):forward&&back?count(forward+back):0);
+  const meters=/^\s*(\d+(?:\.\d+)?)\s*m?\s*$/i.exec(t['width:carriageway']||t.width||'');
+  const width=meters&&+meters[1]>=1&&+meters[1]<=30?+meters[1]:0;
+  const narrow=/^(living_street|service|track|path|cycleway|pedestrian)$/.test(t.highway);
+  const minor=narrow||/^(residential|road)$/.test(t.highway);
+  const main=/^(trunk|primary|secondary|tertiary)$/.test(t.highway);
+  return{lanes,forward,back,oneway,width,narrow,minor,main,marks:t.lane_markings};
+}
+// Shared by the ridden road, branches and junction mouths. Never infer four
+// lanes from a wide intersection. An unmarked road has one continuous surface.
+function roadLayout(meters,way){
+  const t=way?.tags,flow=(t?.oneway||0)*(way?.dir||1);
+  let width=t?.width||meters;
+  const threshold=t?.main||t?.marks==='yes'?5.5:t?.minor?7.5:7;
+  const unmarked=flow||t?.marks==='no'||(t?.narrow&&t.marks!=='yes');
+  const n=t?.lanes||(unmarked||width<threshold?1:2);
+  if(!t?.width){
+    if(n===1&&t&&(t.lanes===1||flow||t.minor||t.marks==='no'))width=Math.min(width,4.8);
+    if(t?.lanes>1)width=Math.min(Math.max(width,n*2.75),n*3.65+.8);
+  }
+  width=Math.min(22,Math.max(2.4,width));
+  const divided=n>1&&t?.marks!=='no'&&width>=n*2.25;
+  let split=0;
+  if(divided&&!flow){
+    const f=t?.forward||(t?.back?n-t.back:Math.ceil(n/2));
+    split=Math.min(n-1,Math.max(1,way?.dir<0?n-f:f));
+  }
+  return{width,lanes:divided?n:1,split,flow};
+}
+function applyRoads(){
+  const n=C.n,widths=new Float32Array(n);
+  C.roads=new Array(n);
+  for(let i=0;i<n;i++){
+    const way=V.osm?.wh&&wayAt(C.x[i],C.z[i],C.tx[i],C.tz[i]);
+    const road=roadLayout(C.baseWidth[i],way);
+    C.roads[i]=road;widths[i]=road.width*.5;
+  }
+  // Blend the pavement edge over a few metres without blending lane counts.
+  C.rw=gauss(widths,.9);
+  C.hw=[...C.rw].sort((a,b)=>a-b)[n>>1];
+  clearW();
+}
+// Keep gaps local. On long routes GSI covers only some segments on first load.
+// Interpolating across a missing tile would widen entire streets after a junction.
+function fitRoad(){
+  const n=C.n,cl=segHash(V.cl),ed=segHash(V.ed);
+  C.rw=new Float32Array(n).fill(Math.min(2.4,C.hw));
+  C.ex=new Float32Array(n);
+  C.sw={'-1':new Uint8Array(n),1:new Uint8Array(n)};
+  const offset=new Float64Array(n),widthClass=new Float32Array(n);
+  if(V.cl.length){
+    for(let i=0;i<n;i++){
+      const x=C.x[i],z=C.z[i],tx=C.tx[i],tz=C.tz[i];
+      let best=7;
+      near9(cl,x,z,s=>{
+        const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],L=Math.hypot(dx,dz)||1;
+        const align=Math.abs((dx*tx+dz*tz)/L);
+        if(align<.86)return;
+        const t=Math.max(0,Math.min(1,((x-s.a[0])*dx+(z-s.a[1])*dz)/(L*L)));
+        const ex=s.a[0]+dx*t-x,ez=s.a[1]+dz*t-z,d=Math.hypot(ex,ez)+(1-align)*9;
+        if(d>=best)return;
+        best=d;offset[i]=-ex*tz+ez*tx;widthClass[i]=s.l.w;
+        C.rw[i]=Math.max(1.35,Math.min(10,s.l.w/2));
+      });
+    }
+    const o=gauss(med(offset,7),1.6);
+    for(let i=0;i<n;i++){
+      C.x[i]+=-C.tz[i]*o[i];C.z[i]+=C.tx[i]*o[i];
+    }
+    rehash();
+  }
+  if(V.ed.length){
+    let hits=0;
+    const centers=new Float64Array(n);
+    for(let i=0;i<n;i++){
+      const x=C.x[i],z=C.z[i],tx=C.tx[i],tz=C.tz[i],nx=-tz,nz=tx;
+      let left=15,right=15;
+      near9(ed,x,z,s=>{
+        const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],L=Math.hypot(dx,dz)||1;
+        if(Math.abs(dx*tx+dz*tz)/L<.7)return;
+        const D=nx*dz-nz*dx;
+        if(Math.abs(D)<1e-6)return;
+        const ax=s.a[0]-x,az=s.a[1]-z,t=(ax*dz-az*dx)/D,u=(ax*nz-az*nx)/D;
+        if(u<-.02||u>1.02||Math.abs(t)<.5)return;
+        if(t<0)left=Math.min(left,-t);else right=Math.min(right,t);
+      });
+      if(left>=15||right>=15||left+right>=26)continue;
+      // Opposite curbs of a bigger parallel road or a flared intersection.
+      if(widthClass[i]&&widthClass[i]<5.5&&left+right>6.5)continue;
+      centers[i]=(right-left)/2;
+      C.rw[i]=(right+left)/2;
+      hits++;
+    }
+    if(hits){
+      V.edge=hits/n;
+      const shifts=gauss(med(centers,5),1.5);
+      for(let i=0;i<n;i++){
+        C.x[i]+=-C.tz[i]*shifts[i];C.z[i]+=C.tx[i]*shifts[i];
+      }
+      rehash();
+    }
+  }
+  const widths=med(C.rw,5);
+  C.baseWidth=widths.map((half,i)=>{
+    const cap=widthClass[i]&&widthClass[i]<5.5?5.4:20;
+    return Math.min(cap,Math.max(2.7,half*2));
+  });
+  applyRoads();
+}
 /* 端からの距離の基準：車道の幅＋歩道 */
 function clearW(){for(let i=0;i<C.n;i++)C.ex[i]=C.rw[i]-C.hw+(C.sw[-1][i]||C.sw[1][i]?SWW:0)}
 const SWW=2.1;
 /* --- OpenStreetMap --- */
 const OVP=['https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter'];
-async function osmLoad(){const c0=C,key='osm3.'+C.id;let j=store.get(key,null);if(!mapAllowed())return false;
-  if(!j){const st=Math.max(4,Math.ceil(C.n/140)),q=[];for(let i=0;i<C.n;i+=st)q.push(toLL(C.x[i],C.z[i]).map(v=>v.toFixed(5)).join(','));const L=q.join(','),Q=`[out:json][timeout:25];(way(around:60,${L})[highway~"^(trunk|primary|secondary|tertiary|unclassified|residential)"];way(around:18,${L})[footway=sidewalk];way(around:45,${L})[barrier=guard_rail];node(around:24,${L})[highway~"^(crossing|traffic_signals|bus_stop|stop)$"];node(around:20,${L})[amenity=vending_machine];nwr(around:75,${L})[name][~"^(shop|amenity|tourism|historic|leisure|office|craft|railway)$"~"."];);out geom tags 2200;way(around:55,${L})[building][~"^(building:levels|height)$"~"."];out tags bb 900;`;
+async function osmFetch(){const c0=C,key='osm4.'+C.id;let j=store.get(key,null);if(!mapAllowed())return false;
+  if(!j){const st=Math.max(4,Math.ceil(C.n/140)),q=[];for(let i=0;i<C.n;i+=st)q.push(toLL(C.x[i],C.z[i]).map(v=>v.toFixed(5)).join(','));if((C.n-1)%st)q.push(toLL(C.x[C.n-1],C.z[C.n-1]).map(v=>v.toFixed(5)).join(','));
+    const L=q.join(','),Q=`[out:json][timeout:25];(way(around:60,${L})[highway~"^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track|cycleway|path|pedestrian|road)(_link)?$"];way(around:18,${L})[footway=sidewalk];way(around:45,${L})[barrier=guard_rail];node(around:24,${L})[highway~"^(crossing|traffic_signals|bus_stop|stop)$"];node(around:20,${L})[amenity=vending_machine];nwr(around:75,${L})[name][~"^(shop|amenity|tourism|historic|leisure|office|craft|railway)$"~"."];);out geom tags 2200;way(around:55,${L})[building][~"^(building:levels|height)$"~"."];out tags bb 900;`;
     for(const u of OVP){if(C!==c0||!mapAllowed())return false;
       try{const r=await mapRequest(u,14000,{method:'POST',body:new URLSearchParams({data:Q})});
         if(r.status===429||r.status===403)return false;
         if(!r.ok)throw 0;const e=(await r.json()).elements,R=v=>+v.toFixed(5);
-        j=e.map(o=>{const t=o.tags||{},k={};for(const a of['highway','footway','barrier','sidewalk','sidewalk:left','sidewalk:right','sidewalk:both','name','shop','amenity','tourism','historic','leisure','office','craft','railway','crossing','crossing:markings','ref','turn:lanes','turn:lanes:forward','turn:lanes:backward','oneway','lanes','lane_markings','building:levels','height'])if(t[a])k[a]=t[a];const b=o.bounds;return{t:k,p:o.type==='node'?[[R(o.lat),R(o.lon)]]:(t.highway||t.barrier)&&o.geometry?o.geometry.filter(g=>g).map(g=>[R(g.lat),R(g.lon)]):b?[[R((b.minlat+b.maxlat)/2),R((b.minlon+b.maxlon)/2)]]:[]}}).filter(o=>o.p.length);if(C!==c0||!mapAllowed())return false;store.set(key,j);break}catch(_){}}}
-  if(!j||C!==c0)return false;try{osmApply(j);return true}catch(_){V.osm=null;return false}}
+        j=e.map(o=>{const t=o.tags||{},k={};for(const a of['highway','footway','barrier','sidewalk','sidewalk:left','sidewalk:right','sidewalk:both','name','shop','amenity','tourism','historic','leisure','office','craft','railway','crossing','crossing:markings','ref','turn:lanes','turn:lanes:forward','turn:lanes:backward','oneway','lanes','lanes:forward','lanes:backward','width','width:carriageway','lane_markings','building:levels','height'])if(t[a])k[a]=t[a];const b=o.bounds;return{t:k,p:o.type==='node'?[[R(o.lat),R(o.lon)]]:(t.highway||t.barrier)&&o.geometry?o.geometry.filter(g=>g).map(g=>[R(g.lat),R(g.lon)]):b?[[R((b.minlat+b.maxlat)/2),R((b.minlon+b.maxlon)/2)]]:[]}}).filter(o=>o.p.length);if(C!==c0||!mapAllowed())return false;store.set(key,j);break}catch(_){}}}
+  return C===c0&&mapAllowed()?j:null;
+}
 function osmApply(J){const n=C.n,O={cross:[],sig:[],bus:[],stop:[],poi:[],vend:[],rail:[],turn:[],ref:[],sx:[],wy:[]};V.osm=O;V.osmN=J.length;
   for(const o of J){const t=o.t,P=o.p.map(q=>toXZ(...q));if(t['building:levels']||t.height&&!t.highway&&!t.barrier){const h=parseFloat(t.height)||parseFloat(t['building:levels'])*3.1+.6;if(h>2&&h<320){put2(V.oh,CK(...P[0]),{x:P[0][0],z:P[0][1],h});V.on++}if(!t.name||!(t.shop||t.amenity||t.tourism||t.historic||t.leisure||t.office||t.craft||t.railway))continue}
     if(t.barrier==='guard_rail'){O.rail.push(P);continue}
-    if(t.highway&&P.length>1){const foot=t.footway==='sidewalk',v=k=>/^(yes|separate|both)$/.test(t[k]||''),both=/^(both|yes)$/.test(t.sidewalk||'')||v('sidewalk:both'),lf=both||t.sidewalk==='left'||v('sidewalk:left'),rt=both||t.sidewalk==='right'||v('sidewalk:right');if(!foot){O.wy.push({p:P,lf:lf?1:0,rt:rt?1:0,nc:t.oneway==='yes'||+t.lanes===1||t.lane_markings==='no'?1:0});wayInfo(O,t,P)}if(!foot&&!lf&&!rt)continue;
+    if(t.highway&&P.length>1){const foot=t.footway==='sidewalk',v=k=>/^(yes|separate|both)$/.test(t[k]||''),both=/^(both|yes)$/.test(t.sidewalk||'')||v('sidewalk:both'),lf=both||t.sidewalk==='left'||v('sidewalk:left'),rt=both||t.sidewalk==='right'||v('sidewalk:right');if(!foot){O.wy.push({p:P,lf:lf?1:0,rt:rt?1:0,tags:roadTags(t)});wayInfo(O,t,P)}if(!foot&&!lf&&!rt)continue;
       for(let i=1;i<P.length;i++){const[a,b]=[P[i-1],P[i]],L=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let d=0;d<=L;d+=4){const x=mix(a[0],b[0],d/(L||1)),z=mix(a[1],b[1],d/(L||1));nearest(x,z);const I=CR[2];if(I<0)continue;const dir=((b[0]-a[0])*C.tx[I]+(b[1]-a[1])*C.tz[I])/(L||1);if(Math.abs(dir)<.8)continue;const lat=-(x-C.x[I])*C.tz[I]+(z-C.z[I])*C.tx[I];
           if(foot){if(CR[3]<C.rw[I]+8)for(const q of[I,Math.min(n-1,I+1)])C.sw[lat<0?-1:1][q]=1}else if(CR[3]<7)for(const q of[I,Math.min(n-1,I+1)]){if(dir>0?lf:rt)C.sw[-1][q]=1;if(dir>0?rt:lf)C.sw[1][q]=1}}}continue}
     const[x,z]=P[0],[d,I]=farIdx(x,z),q={x,z,d,s:C.s[I],n:t.name,t};nearest(x,z);const near=CR[2]>=0&&CR[3]<C.hw+9;if(CR[2]>=0)q.s=C.s[CR[2]];
     if(t.highway==='crossing'){const mk=!/unmarked|^no$/.test(t.crossing||'')&&t['crossing:markings']!=='no';if(mk){if(near&&CR[3]<C.rw[CR[2]]+2)O.cross.push(q);else O.sx.push(q)}if(t.crossing==='traffic_signals'&&near)O.sig.push(q)}else if(t.highway==='traffic_signals'){if(near)O.sig.push(q)}else if(t.highway==='bus_stop')O.bus.push(q);else if(t.highway==='stop')O.stop.push(q);else if(t.amenity==='vending_machine')O.vend.push(q);else if(t.name&&t.name.length<26)O.poi.push(q)}
   O.wh=segHash(O.wy);const uniq=(l,m)=>l.sort((a,b)=>a.s-b.s).filter((q,i)=>!i||q.s-l[i-1].s>m);O.cross=uniq(O.cross,9);O.sig.sort((a,b)=>(b.n?1:0)-(a.n?1:0));{const l=[];for(const q of O.sig)if(!l.some(p=>Math.abs(p.s-q.s)<38))l.push(q);O.sig=l}{const l=[];O.ref.sort((a,b)=>a.s-b.s);for(const q of O.ref)if(!l.length||l[l.length-1].n!==q.n||q.s-l[l.length-1].s>1500)l.push(q);O.ref=l}
-  for(const k of[-1,1]){const a=C.sw[k];for(let i=0;i<n;){let e=i;while(e<n&&a[e]===a[i])e++;if(!a[i]&&i&&e<n&&e-i<5)a.fill(1,i,e);i=e}for(let i=0;i<n;){let e=i;while(e<n&&a[e]===a[i])e++;if(a[i]&&e-i<4)a.fill(0,i,e);i=e}}clearW()}
+  for(const k of[-1,1]){const a=C.sw[k];for(let i=0;i<n;){let e=i;while(e<n&&a[e]===a[i])e++;if(!a[i]&&i&&e<n&&e-i<5)a.fill(1,i,e);i=e}for(let i=0;i<n;){let e=i;while(e<n&&a[e]===a[i])e++;if(a[i]&&e-i<4)a.fill(0,i,e);i=e}}applyRoads()}
 /* --- 脇道に合わせて地面をならす --- */
 const SY=[0,0,0];
 function sideAt(x,z){let b=1e9,B=null;const i=Math.floor(x/30),j=Math.floor(z/30);for(let a=-1;a<2;a++)for(let c=-1;c<2;c++)for(const r of V.rh.get((i+a)+','+(j+c))||[]){const d=(r[0]-x)**2+(r[1]-z)**2-r[2]*r[2];if(d<b){b=d;B=r}}if(!B||B[3]==null)return 1e9;const t=Math.max(-2.2,Math.min(2.2,(x-B[0])*B[4]+(z-B[1])*B[5]));SY[0]=Math.hypot(x-B[0]-B[4]*t,z-B[1]-B[5]*t)-B[2];SY[1]=B[3]+B[6]*t;return SY[0]}
@@ -58,5 +167,5 @@ const SIGL=[];function osmSeg(M,I,k,s0,s1,g){const O=V.osm;if(!O)return;const hw
 function sigStep(){const t=clock.now%42;for(const S of segs.values())if(S.o)for(const m of S.o.children)if(m.userData.sig){const c=t<24?0:t<27?1:2;m.userData.sig.slice(0,2).forEach(L=>L.forEach((l,i)=>l.material.color.setHex(i===c?[0x35f0a6,0xffc21a,0xff3a2a][i]:[0x0c2a20,0x2e2508,0x300c09][i])))}}
 
 /* 車線の矢印と路線番号 */
-function wayInfo(O,t,P){const a=projS(...P[0]),b=projS(...P[P.length-1]);if(!a||!b||Math.abs(a.s-b.s)<14)return;let ok=0;for(const p of P){nearest(...p);if(CR[2]>=0&&CR[3]<8)ok++}if(ok<P.length*.7)return;const f=b.s>a.s,s0=Math.min(a.s,b.s),s1=Math.max(a.s,b.s),L=k=>t[k]&&t[k].split('|').map(q=>q.replace(/slight_|sharp_/g,'')),F=L('turn:lanes:forward')||(t.oneway==='yes'?L('turn:lanes'):null),K=L('turn:lanes:backward');if(F)O.turn.push({s0,s1,dir:f?1:-1,L:F});if(K)O.turn.push({s0,s1,dir:f?-1:1,L:K});
+function wayInfo(O,t,P){const a=projS(...P[0]),b=projS(...P[P.length-1]);if(!a||!b||Math.abs(a.s-b.s)<14)return;let ok=0;for(const p of P){nearest(...p);if(CR[2]>=0&&CR[3]<8)ok++}if(ok<P.length*.7)return;const f=b.s>a.s,s0=Math.min(a.s,b.s),s1=Math.max(a.s,b.s),L=k=>t[k]&&t[k].split('|').map(q=>q.replace(/slight_|sharp_/g,'')),F=L('turn:lanes:forward')||(/^(yes|1|true)$/.test(t.oneway)?L('turn:lanes'):null),K=L('turn:lanes:backward')||(t.oneway==='-1'?L('turn:lanes'):null);if(F)O.turn.push({s0,s1,dir:f?1:-1,L:F});if(K)O.turn.push({s0,s1,dir:f?-1:1,L:K});
   const n=String(t.ref||'').split(';')[0].replace(/\D/g,'');if(n&&n.length<4)O.ref.push({s:Math.min(s1-3,s0+18),n,nat:/^trunk/.test(t.highway)})}

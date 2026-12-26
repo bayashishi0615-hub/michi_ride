@@ -176,7 +176,7 @@ function gpxCourse(text,filename,online){
   }
   const jp=ll.every(([a,b])=>a>20&&a<46&&b>122&&b<154);
   const name=(x.getElementsByTagNameNS('*','name')[0]?.textContent?.trim()||filename.replace(/\.gpx$/i,'')).slice(0,30);
-  const d={id:'g'+Date.now().toString(36),name,note:'GPXから読み込んだコース',hw:3.1,ll};
+  const d={id:'g'+Date.now().toString(36),name,note:'GPXから読み込んだコース',hw:2.2,ll};
   if(complete)d.eles=ele;
   else if(!online||!jp)throw Error('height');
   if(!store.validCourse(d))throw Error('distance');
@@ -189,7 +189,6 @@ function gpxIn(){
       const xml=await f.text(),online=betaOnline()&&LIVE;
       const d=gpxCourse(xml,f.name,online);
       const use=()=>{
-        if(!store.set('courses',[d,...store.get('courses',[])].slice(0,12)))return;
         closeAll();openCourse(d);
       };
       if(online)ask('経路の周辺情報を取得しますか？','地形や建物などを表示するため、経路の座標や周辺の範囲を外部の地図サービス等へ送信します。GPXファイル自体は送信しません。',[['読み込む',use],['やめる',null,'pri']]);

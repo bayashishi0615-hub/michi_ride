@@ -11,7 +11,7 @@ function mood(){let[el,az]=FIX[set.time]||FIX.day;if(set.time==='now'){const[a,b
   const gr=new THREE.Color('#aeb9c2').multiplyScalar(mix(1,.13,n)),top=cl(1).lerp(gr.clone().multiplyScalar(.82),w.g),hor=cl(2).lerp(gr,w.g);skyM.uniforms.top.value.copy(top);FOG.value.copy(hor);scene.fog.color.copy(hor);scene.fog.far=w.f;SUNC.value.copy(cl(3)).multiplyScalar(n>.6?.25:w.s);CLD.value=w.c;
   sun.color.copy(cl(3));sun.intensity=mix(A[4],B2[4],t)*w.s;hemi.intensity=mix(A[5],B2[5],t)*w.h*(w.g?1.12:1);hemi.color.copy(hor).lerp(new THREE.Color(n>.5?'#5a6ea0':'#fff'),.4);hemi.groundColor.set(n>.5?'#1a1f26':'#6b7350');
   for(const k of['house','apt','office','shop'])W[k].emissiveIntensity=n*(k==='shop'?.95:.8);W.glow.color.set(n>.4?'#ffe2b0':'#dfe2e2');for(const m of signC.values())m.emissiveIntensity=n*.55;const pow=n*90;head.intensity=pow;side.traverse(m=>{if(m.userData.night)m.visible=n>.4});if(M.road)wet();moodLM();envUpdate()}
-const wet=()=>{M.road.color.setScalar(w0()?.62:1);M.roadN.color.setScalar(w0()?.62:1);W.road.color.setHex(w0()?0x4d5052:0x77797a)},w0=()=>wxNow==='rain';
+const wet=()=>{M.road.color.setScalar(w0()?.62:1);W.road.color.setHex(w0()?0x4d5052:0x77797a)},w0=()=>wxNow==='rain';
 let lastWeather;
 async function weather(){
   wxNow=WX[set.wx]?set.wx:'clear';mood();

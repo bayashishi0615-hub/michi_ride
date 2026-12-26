@@ -22,7 +22,7 @@ function chain({pts,nds}){const v=V,q=[];for(let i=1;i<pts.length;i++){const a=p
   const D=new Float64Array(n).fill(1e9),K=new Int32Array(n);for(let i=0;i<n;i++)if(on[i]){const[d,I]=farIdx(X[i],Z[i]);D[i]=d;K[i]=Math.floor(C.s[I]/SEG)}
   /* 両側の道路縁に合わせて、実際の幅と中心にする */
   if(v.ed.length&&n>3){const eh=edgeHash(),c=new Float64Array(n).fill(NaN),w=new Float64Array(n).fill(NaN);let hit=0,all=0;for(let i=0;i<n;i++){if(D[i]>170)continue;all++;const x=X[i],z=Z[i],ax=tx[i],az=tz[i],lim=W0[i]*1.05+1.4,b=[lim,lim];near9(eh,x,z,s=>{const dx=s.b[0]-s.a[0],dz=s.b[1]-s.a[1],L=Math.hypot(dx,dz)||1;if(Math.abs(dx*ax+dz*az)/L<.8)return;const E=-az*dz-ax*dx;if(Math.abs(E)<1e-6)return;const px=s.a[0]-x,pz=s.a[1]-z,t=(px*dz-pz*dx)/E,u=(px*ax+pz*az)/E;if(u<-.02||u>1.02||Math.abs(t)<.4)return;const k=t<0?0:1;if(Math.abs(t)<b[k])b[k]=Math.abs(t)});if(b[0]<lim&&b[1]<lim){c[i]=(b[1]-b[0])/2;w[i]=b[0]+b[1];hit++}}
-    if(hit>2&&hit>all*.3){const c1=gauss(med(fillNaN(c,0),5),1.6),w1=gauss(med(fillNaN(w,W0[0]),5),1.6);for(let i=0;i<n;i++){if(D[i]>190)continue;const f=Math.max(-2.5,Math.min(2.5,c1[i]));X[i]+=-tz[i]*f;Z[i]+=tx[i]*f;W0[i]=Math.max(Math.max(1.8,W0[i]*.55),Math.min(Math.max(4,W0[i]*1.7),w1[i]))}tan();v.sf=(v.sf||0)+1}}
+    if(hit>2&&hit>all*.3){const c1=gauss(med(fillNaN(c,0),5),1.6),w1=gauss(med(fillNaN(w,W0[0]),5),1.6);for(let i=0;i<n;i++){if(D[i]>190)continue;const f=Math.max(-2.5,Math.min(2.5,c1[i]));X[i]+=-tz[i]*f;Z[i]+=tx[i]*f;W0[i]=Math.max(Math.max(1.8,W0[i]*.55),Math.min(W0[i]<5.5?5.4:Math.max(4,W0[i]*1.7),w1[i]))}tan();v.sf=(v.sf||0)+1}}
   /* 高さ：交差点で段差が出ないように、端は共有の高さへ寄せる */
   let ys=Array.from(X,(x,i)=>D[i]<420?rawH(x,Z[i]):NaN);{let l=NaN;for(let i=0;i<n;i++)isNaN(ys[i])?ys[i]=l:l=ys[i];l=NaN;for(let i=n-1;i>=0;i--)isNaN(ys[i])?ys[i]=l:l=ys[i]}if(isNaN(ys[0]))return;if(n>3)ys=[...gauss(ys,Math.min(3,n/4))];
   const jn=nds.map(N=>{let b=1e9,j=0;for(let i=0;i<n;i++){const d=(X[i]-N.x)**2+(Z[i]-N.z)**2;if(d<b){b=d;j=i}}if(N.y===null)N.y=ys[j];return j}),dy=jn.map((j,a)=>nds[a].y-ys[j]);jn.forEach((j,a)=>{if(Math.abs(dy[a])>3)return;for(let i=Math.max(0,j-4);i<=Math.min(n-1,j+4);i++)ys[i]+=dy[a]*(1-Math.abs(i-j)/5)*(jn.some((g,b)=>b!==a&&Math.abs(g-i)<Math.abs(j-i))?0:1)});
@@ -36,25 +36,50 @@ function chain({pts,nds}){const v=V,q=[];for(let i=1;i<pts.length;i++){const a=p
     if(tA)mouth(a,1);if(tB)mouth(b,-1)}
   /* 脇道どうしの交差点 */
   jn.forEach((j,a)=>{const N=nds[a];if(D[j]>260)return;for(const s of[1,-1]){const o=j+s*2,f=j+s*5;if(o<0||o>=n)continue;const e=Math.max(0,Math.min(n-1,f)),A=e===o?j:o,l=Math.hypot(X[e]-X[A],Z[e]-Z[A])||1;N.L.push({x:X[o],z:Z[o],dx:(X[e]-X[A])/l,dz:(Z[e]-Z[A])/l,h:W0[o]/2,end:j<2||j>n-3})}if(N.k===null&&P[j][8]>W0[j]/2+4){N.k=K[j];put2(v.nk,N.k,N)}})}
-/* OpenStreetMapの登録から、その道の歩道・中央線の有無 */
-function wayAt(x,z,dx,dz){const r={L:0,R:0,nc:0,hit:0},H=V.osm?.wh;if(!H)return r;let b=6.5;near9(H,x,z,s=>{const ux=s.b[0]-s.a[0],uz=s.b[1]-s.a[1],L=Math.hypot(ux,uz)||1,c=(ux*dx+uz*dz)/L;if(Math.abs(c)<.85)return;const t=Math.max(0,Math.min(1,((x-s.a[0])*ux+(z-s.a[1])*uz)/L/L)),d=Math.hypot(s.a[0]+ux*t-x,s.a[1]+uz*t-z);if(d<b){b=d;const l=s.l;r.hit=1;r.nc=l.nc;r.L=c>0?l.lf:l.rt;r.R=c>0?l.rt:l.lf}});return r}
+/* 本線・脇道共通。交差する道路を除き、距離と角度で同じ道路を探す。 */
+function wayAt(x,z,dx,dz){
+  const H=V.osm?.wh;
+  const r={L:0,R:0,dir:1,tags:null};
+  if(!H)return r;
+  const norm=Math.hypot(dx,dz)||1;
+  let best=5.5;
+  near9(H,x,z,s=>{
+    const ux=s.b[0]-s.a[0],uz=s.b[1]-s.a[1],L=Math.hypot(ux,uz)||1;
+    const c=(ux*dx+uz*dz)/(L*norm);
+    if(Math.abs(c)<.86)return;
+    const t=Math.max(0,Math.min(1,((x-s.a[0])*ux+(z-s.a[1])*uz)/(L*L)));
+    const score=Math.hypot(s.a[0]+ux*t-x,s.a[1]+uz*t-z)+(1-Math.abs(c))*9;
+    if(score>=best)return;
+    best=score;r.dir=c>0?1:-1;r.tags=s.l.tags;
+    r.L=c>0?s.l.lf:s.l.rt;r.R=c>0?s.l.rt:s.l.lf;
+  });
+  return r;
+}
 function netDraw(M,I,k,g,dense){const v=V,G=[.93,.93,.9];
-  for(const q of v.rs.get(k)||[]){const E=q.map(p=>(f,o=0,h=.015)=>{const w=f*p[3]/2+o;return[p[0]+p[4]*w,p[2]+h,p[1]+p[5]*w]});
-    for(let i=1;i<q.length;i++){const p=q[i-1],o=q[i],a=E[i-1],b=E[i],L=p[7]/4,L1=o[7]/4;M.quad('road',a(1),a(-1),b(-1),b(1),0,L,p[3]/4,L1,[1,1,1]);
-      const mx=(p[0]+o[0])/2,mz=(p[1]+o[1])/2,dl=Math.hypot(o[0]-p[0],o[1]-p[1])||1,dx=(o[0]-p[0])/dl,dz=(o[1]-p[1])/dl,w=(p[3]+o[3])/2,nd=Math.min(p[8],o[8]),sh=p[9]>.95,far=p[10]>200,wy=far?{L:0,R:0,nc:0}:wayAt(mx,mz,dx,dz);
+  for(const q of v.rs.get(k)||[]){const widths=q.map(p=>roadLayout(p[3],p[10]>200?null:wayAt(p[0],p[1],p[5],-p[4])).width);
+    const E=q.map((p,i)=>(f,o=0,h=.015)=>{const w=f*widths[i]/2+o;return[p[0]+p[4]*w,p[2]+h,p[1]+p[5]*w]});
+    for(let i=1;i<q.length;i++){const p=q[i-1],o=q[i],a=E[i-1],b=E[i],L=p[7]/4,L1=o[7]/4;M.quad('road',a(1),a(-1),b(-1),b(1),0,L,widths[i-1]/4,L1,[1,1,1]);
+      const mx=(p[0]+o[0])/2,mz=(p[1]+o[1])/2,dl=Math.hypot(o[0]-p[0],o[1]-p[1])||1,dx=(o[0]-p[0])/dl,dz=(o[1]-p[1])/dl,w=(widths[i-1]+widths[i])/2,nd=Math.min(p[8],o[8]),sh=p[9]>.95,far=p[10]>200,wy=far?null:wayAt(mx,mz,dx,dz),road=roadLayout(w,wy);
       if(w>=3.2&&!far)for(const f of[-1,1]){const e=f*(w/2-.2),x=mx-dz*e,z=mz+dx*e;if(nd<30){if(sh){nearest(x,z);if(CR[2]>=0&&CR[3]-C.rw[CR[2]]<.2)continue}else if(nd<RF(w)-.4)continue}
           if(cutAt(x,z,dx,dz,p[6],.7+Math.min(w,6)*.3,.9))continue;const l=(F,c,d,h,m,u,vv,c0)=>M.quad(F,a(f,f*c,h),a(f,f*d,m),b(f,f*d,m),b(f,f*c,h),0,L*u,vv,L1*u,c0);
           l('paint',-.32,-.18,.028,.028,1,1,[.86,.86,.83]);const sw=f<0?wy.L:wy.R;
           if(sw){l('curb',0,.04,.015,.17,6,.5,[.95,.95,.94]);l('curb',.04,.2,.17,.175,6,.8,[1,1,1]);l('wasp',.2,1.9,.17,.18,1,.5,[.62,.62,.63]);l('curb',1.9,1.95,.18,-.2,6,.6,[.8,.8,.78])}else if(dense&&p[10]<130)l('gut',-.02,.36,.02,.01,1,1,[.93,.93,.9])}
-      if(w>=5.5&&!wy.nc&&!far&&nd>16.5&&Math.floor(p[7]/5)%2===0&&!cutAt(mx,mz,dx,dz,p[6],1.4,.8,1.8))M.quad('paint',a(0,-.07,.028),a(0,.07,.028),b(0,.07,.028),b(0,-.07,.028),0,0,1,1,G)}}
+      if(road.lanes>1&&!far&&nd>16.5&&Math.floor(p[7]/5)%2===0&&!cutAt(mx,mz,dx,dz,p[6],1.4,.8,1.8)){
+        for(let j=1;j<road.lanes;j++){
+          const f=2*j/road.lanes-1;
+          M.quad('paint',a(f,-.07,.028),a(f,.07,.028),b(f,.07,.028),b(f,-.07,.028),0,0,1,1,G);
+        }
+      }
+    }
+  }
   /* 角の丸みと停止線 */
   const Y=(x,z)=>sideAt(x,z)<2.2?SY[1]+.022:groundY(x,z)+.13;
-  for(const N of v.nk.get(k)||[]){const L=[];for(const l of N.L)if(!L.some(o=>o.dx*l.dx+o.dz*l.dz>.95))L.push({...l,a:Math.atan2(l.dz,l.dx)});if(L.length<3)continue;L.sort((a,b)=>a.a-b.a);const H=Math.max(...L.map(l=>l.h));
+  for(const N of v.nk.get(k)||[]){const L=[];for(const l of N.L)if(!L.some(o=>o.dx*l.dx+o.dz*l.dz>.95))L.push({...l,h:roadLayout(2*l.h,wayAt(l.x,l.z,l.dx,l.dz)).width/2,a:Math.atan2(l.dz,l.dx)});if(L.length<3)continue;L.sort((a,b)=>a.a-b.a);const H=Math.max(...L.map(l=>l.h));
     L.forEach((a,i)=>{const b=L[(i+1)%L.length],th=(b.a-a.a+6.2832)%6.2832;if(th<.4||th>2.75)return;const p=[a.x-a.dz*a.h,a.z+a.dx*a.h],q=[b.x+b.dz*b.h,b.z-b.dx*b.h],d=a.dx*b.dz-a.dz*b.dx,t=((q[0]-p[0])*b.dz-(q[1]-p[1])*b.dx)/d,K=[p[0]+a.dx*t,p[1]+a.dz*t];if(Math.hypot(K[0]-N.x,K[1]-N.z)>16)return;const R=1+Math.min(a.h,b.h,3)*.6,c=[K[0],0,K[1]],A=[K[0]+a.dx*R,0,K[1]+a.dz*R],B=[K[0]+b.dx*R,0,K[1]+b.dz*R],o=[c[0]-(a.dx+b.dx)*.1,0,c[2]-(a.dz+b.dz)*.1],S=[];for(let j=0;j<=7;j++){const s=bez(A,c,B,j/7);s[1]=Y(s[0],s[2]);S.push(s)}o[1]=Y(o[0],o[2]);
       const F=S.map((s,j)=>{const u=S[Math.max(0,j-1)],w=S[Math.min(7,j+1)],l=Math.hypot(w[0]-u[0],w[2]-u[2])||1,x=-(w[2]-u[2])/l,z=(w[0]-u[0])/l,g=(c[0]-s[0])*x+(c[2]-s[2])*z>0?1:-1;return e=>[s[0]+x*g*e,s[1]+.02,s[2]+z*g*e]});for(let j=1;j<8;j++){M.tri('road',o,S[j-1],S[j],[0,0],[.3,0],[0,.3],[1,1,1]);if(a.h>1.55&&b.h>1.55)M.quad('paint',F[j-1](.18),F[j](.18),F[j](.32),F[j-1](.32),0,0,1,1,[.86,.86,.83])}});
-    for(const l of L)if(l.end&&l.h>=1.7&&l.h<H+.2){const st=v.osm?.stop.some(q=>Math.hypot(q.x-N.x,q.z-N.z)<14);if(!st&&!set.est)continue;const T=L.filter(o=>o!==l).reduce((m,o)=>Math.max(m,Math.abs(o.dx*l.dx+o.dz*l.dz)<.7?o.h:0),0);if(!T)continue;const A=T+1.3-((l.x-N.x)*l.dx+(l.z-N.z)*l.dz),two=l.h>=2.7,of=two?l.h/2:0,cw=(two?l.h/2:l.h)-.35,P=(a,b)=>{const x=l.x+l.dx*a-l.dz*b,z=l.z+l.dz*a+l.dx*b;return[x,Y(x,z)+.012,z]};/* 出てくる車の左側 */
+    for(const l of L)if(l.end&&l.h>=1.7&&l.h<H+.2){const st=v.osm?.stop.some(q=>Math.hypot(q.x-N.x,q.z-N.z)<14);if(!st&&!set.est)continue;const T=L.filter(o=>o!==l).reduce((m,o)=>Math.max(m,Math.abs(o.dx*l.dx+o.dz*l.dz)<.7?o.h:0),0);if(!T)continue;const A=T+1.3-((l.x-N.x)*l.dx+(l.z-N.z)*l.dz),road=roadLayout(2*l.h,wayAt(l.x,l.z,l.dx,l.dz)),H=road.width/2,of=H*road.split/road.lanes,cw=H-of-.35,P=(a,b)=>{const x=l.x+l.dx*a-l.dz*b,z=l.z+l.dz*a+l.dx*b;return[x,Y(x,z)+.012,z]};/* 出てくる車の左側 */if(road.flow>0)continue;
       M.quad('paint',P(A,of-cw),P(A,of+cw),P(A+.4,of+cw),P(A+.4,of-cw),0,0,1,1,G)}}
   /* 脇道の電柱と電線 */
   if(set.est){const w=[],seen=new Set;for(const q of v.rs.get(k)||[])for(let i=1;i<q.length;i++){const id=q[i][6];if(q[i][10]>150||q[i][3]<3)continue;const n=Math.floor((q[i][7]-12)/33);if(n<0||n===Math.floor((q[i-1][7]-12)/33)||seen.has(id+'/'+n))continue;seen.add(id+'/'+n);const a=poleN(id,n),b=poleN(id,n+1);if(!a)continue;I.pole.push([a[0],a[1]-.2,a[2],.92,Math.atan2(a[3],a[4])]);if(b)for(const[o,h]of[[-.8,8.5],[0,8.5],[.8,8.5],[0,6.3]]){let Q=null;for(let t=0;t<=5;t++){const f=t/5,p=[mix(a[0]-a[4]*o,b[0]-b[4]*o,f),mix(a[1],b[1],f)+h-3*f*(1-f),mix(a[2]+a[3]*o,b[2]+b[3]*o,f)];if(Q)w.push(...Q,...p);Q=p}}}
     if(w.length){const e=new THREE.BufferGeometry;e.setAttribute('position',new THREE.Float32BufferAttribute(w,3));g.add(new THREE.LineSegments(e,M_wire))}}}
-function poleN(id,n){const P=V.ch.get(id),L=n*33+12;if(!P||P[P.length-1][7]<L)return null;let i=1;while(P[i][7]<L)i++;const p=P[i],sd=hash1(id)<.5?-1:1,d=sd*(p[3]/2+.8),x=p[0]+p[4]*d,z=p[1]+p[5]*d;if(p[10]>190||p[8]<6||builtNear(x,z,40)<2||blocked(x,z,.2))return null;nearest(x,z);if(CR[2]>=0&&CR[3]-C.rw[CR[2]]<2.5)return null;return[x,groundY(x,z),z,p[5],-p[4]]}
+function poleN(id,n){const P=V.ch.get(id),L=n*33+12;if(!P||P[P.length-1][7]<L)return null;let i=1;while(P[i][7]<L)i++;const p=P[i],sd=hash1(id)<.5?-1:1,d=sd*(roadLayout(p[3],wayAt(p[0],p[1],p[5],-p[4])).width/2+.8),x=p[0]+p[4]*d,z=p[1]+p[5]*d;if(p[10]>190||p[8]<6||builtNear(x,z,40)<2||blocked(x,z,.2))return null;nearest(x,z);if(CR[2]>=0&&CR[3]-C.rw[CR[2]]<2.5)return null;return[x,groundY(x,z),z,p[5],-p[4]]}

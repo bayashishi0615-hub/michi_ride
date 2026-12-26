@@ -10,29 +10,19 @@ const smooth=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)}
 const mix=(a,b,t)=>a+(b-a)*t;
 function rng(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
-/* --- データ取得：国土地理院タイル。通信できない時は内蔵の日本平データ --- */
+/* --- データ取得：国土地理院タイル。地形は選んだ経路だけ取得する --- */
 const GSI='https://cyberjapandata.gsi.go.jp/xyz/';
 let LIVE=false;
-const B={};                                              // 内蔵画像
+const B={};
 const loadImg=src=>new Promise((ok,ng)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=ng;i.src=src});
 const cv=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 function pixels(img){const c=cv(img.width,img.height),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);return x.getImageData(0,0,c.width,c.height)}
 function decodeDem(id){const d=id.data,n=d.length/4,h=new Float32Array(n);for(let i=0;i<n;i++){const x=d[i*4]*65536+d[i*4+1]*256+d[i*4+2];h[i]=(d[i*4+3]===0||x===8388608)?0:(x<8388608?x:x-16777216)*.01}return h}
-async function initBaked(){
-  const[near,mid,far,d14,d10]=await Promise.all(['near','mid','far','d14','d10'].map(k=>loadImg(DATA[k])));
-  B.photos=[{im:far,z:10,x:905,y:404,w:3,h:2,wide:1},{im:mid,z:13,x:7246,y:3244,w:2,h:2,wide:1},{im:near,z:16,x:57974,y:25960,w:6,h:6}];
-  B.d14=decodeDem(pixels(d14));B.d10=decodeDem(pixels(d10));
-}
 function patch(a,w,h,px,py,fade){                         // 範囲外は端の高さをなだらかに下げる
   const cx=Math.min(w-1.001,Math.max(0,px)),cy=Math.min(h-1.001,Math.max(0,py));
   const x=cx|0,y=cy|0,fx=cx-x,fy=cy-y,i=y*w+x;
   const v=(a[i]*(1-fx)+a[i+1]*fx)*(1-fy)+(a[i+w]*(1-fx)+a[i+w+1]*fx)*fy;
   const o=Math.hypot(px-cx,py-cy);return[v,o,fade?1-smooth(0,fade,o):1]}
-function bakedH(u,v){
-  const n=2**14*256,[h,o,f]=patch(B.d14,512,768,u*n-14493*256,v*n-6489*256,170);
-  if(o<1)return h;
-  const m=2**10*256,[g,,q]=patch(B.d10,512,256,u*m-905*256,v*m-404*256,90);
-  return Math.max(h*f,g*q)}
 // All online map work belongs to the currently selected course.
 const jobs=[];
 let busy=0, mapEpoch=0, mapAbort=new AbortController();
@@ -89,23 +79,16 @@ function demTile(z,x,y){const k=z+'/'+x+'/'+y;if(!demC.has(k)){
       const im=await pool(()=>bmp(GSI+'dem_png/'+k+'.png'));
       try{e.h=decodeDem(pixels(im));return e.h}finally{im.close()}
     }catch(_){}
-    e.baked=true;
-    const h=new Float32Array(65536);
-    if(B.d14&&bakedCover(z,x,y))for(let j=0;j<256;j++)for(let i=0;i<256;i++)h[j*256+i]=bakedH((x+(i+.5)/256)/2**z,(y+(j+.5)/256)/2**z);
-    return e.h=h})();tileEntry(demC,k,e,smallGPU?80:160)}
+    e.missing=true;return e.h=new Float32Array(65536)})();tileEntry(demC,k,e,smallGPU?80:160)}
   return touchTile(demC,k)}
-const bakedCover=(z,x,y)=>{const s=2**(10-z);return x*s>=904&&x*s<909&&y*s>=402&&y*s<408};
 const TONE=x=>{const d=x.getImageData(0,0,x.canvas.width,x.canvas.height),p=d.data;   // 広域衛星写真の青みを補正
   for(let i=0;i<p.length;i+=4){const r=p[i],g=p[i+1],b=p[i+2],w=1-smooth(1.25,1.6,b/(g+8));
     p[i]=mix(r*.6,r*.6+40,w);p[i+1]=mix(g*.95,g*.63+30,w);p[i+2]=mix(b,Math.max(12,b*.79-24),w)}x.putImageData(d,0,0)};
-function bakedPhoto(z,x,y){const c=cv(256),g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='#24506a';g.fillRect(0,0,256,256);
-  B.photos.forEach((p,i)=>{const s=2**(z-p.z)*256,sc=256;g.imageSmoothingQuality='high';
-    const X=p.x*s-x*sc,Y=p.y*s-y*sc,w=p.w*s,h=p.h*s;if(X<256&&Y<256&&X+w>0&&Y+h>0)g.drawImage(p.im,X,Y,w,h);if(i===1&&z<17)TONE(g)});return c}
 function photoTile(z,x,y){const k=z+'/'+x+'/'+y;if(!phC.has(k)){
   const epoch=mapEpoch,e={c:null};e.p=(async()=>{
     if(mapAllowed())try{const im=await pool(()=>bmp(GSI+'seamlessphoto/'+k+'.jpg')),c=cv(256),g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0);im.close();if(z<14)TONE(g);return e.c=c}
-      catch(err){if(epoch===mapEpoch&&err===404&&z>10&&!bakedCover(z,x,y)){const p=await photoTile(z-1,x>>1,y>>1).p,c=cv(256);c.getContext('2d',{willReadFrequently:true}).drawImage(p,(x&1)*128,(y&1)*128,128,128,0,0,256,256);return e.c=c}}
-    return e.c=B.photos&&bakedCover(z,x,y)?bakedPhoto(z,x,y):Object.assign(cv(256),{})})();tileEntry(phC,k,e,smallGPU?64:132)}
+      catch(err){if(epoch===mapEpoch&&err===404&&z>10){const p=await photoTile(z-1,x>>1,y>>1).p,c=cv(256);c.getContext('2d',{willReadFrequently:true}).drawImage(p,(x&1)*128,(y&1)*128,128,128,0,0,256,256);return e.c=c}}
+    return e.c=neutralPhoto()})();tileEntry(phC,k,e,smallGPU?64:132)}
   return touchTile(phC,k)}
 const DZ=14;
 function rawH(x,z){if(C?.neutral)return neutralHeight(x,z);                                       // 読み込み済み標高（同期）
@@ -150,7 +133,7 @@ async function makeCourse(id,name,ll,hw,eles,note){
       await Promise.race([Promise.all([...keys.values()].map(async({X,Y,points})=>{
         const tile=demTile(DZ,X,Y), heights=await tile.p;
         if(epoch!==mapEpoch)throw Error('コース変更');
-        if(tile.baked && !(B.d14&&X>=14493&&X<14495&&Y>=6489&&Y<6492))
+        if(tile.missing)
           throw Error('コースの標高を取得できません');
         for(const [i,u,v] of points)es[i]=patch(heights,256,256,u,v)[0];
       })),new Promise((_,reject)=>{deadline=setTimeout(()=>reject(Error('標高の取得がタイムアウトしました')),20000)})]);
@@ -162,7 +145,7 @@ async function makeCourse(id,name,ll,hw,eles,note){
   if(!(s[n-1]>=50))throw Error('コースが短すぎます');
   const hash=new Map;for(let i=0;i<n;i++){const k=(x[i]/40|0)+','+(z[i]/40|0);(hash.get(k)||hash.set(k,[]).get(k)).push(i)}
   let up=0;for(let i=1;i<n;i++)up+=Math.max(0,y[i]-y[i-1]);
-  const neutral=id!=='nihon-flat'&&!!eles&&(!mapAllowed()||ll.some(([a,b])=>a<20||a>46||b<122||b>154));
+  const neutral=!!eles&&(!mapAllowed()||ll.some(([a,b])=>a<20||a>46||b<122||b>154));
   C={ex:null,id,name,note:neutral?(note||'')+'　GPXの標高に合わせた簡易地形です。':note,ll,hw,x,y,z,s,n,len:s[n-1],up,hash,max:Math.max(...y),min:Math.min(...y),neutral};
   tangents();return C}
 // Do not substitute sea level or Japanese elevation tiles for an imported
@@ -193,7 +176,7 @@ const groundY=(x,z)=>sideCap(x,z,shape(x,z,sidePad(x,z,LMK.length?padLM(x,z,rawH
 function at(s,o={}){s=Math.min(C.len-.01,Math.max(0,s));let i=Math.min(C.n-2,s/C.len*C.n|0);while(i>0&&C.s[i]>s)i--;while(i<C.n-2&&C.s[i+1]<=s)i++;
   const t=(s-C.s[i])/(C.s[i+1]-C.s[i]||1),a=Math.max(0,i-1),d=Math.min(C.n-1,i+2),t2=t*t,t3=t2*t,k0=(-t3+2*t2-t)/2,k1=(3*t3-5*t2+2)/2,k2=(-3*t3+4*t2+t)/2,k3=(t3-t2)/2,X=C.x,Y=C.y,Z=C.z;
   o.x=X[a]*k0+X[i]*k1+X[i+1]*k2+X[d]*k3;o.z=Z[a]*k0+Z[i]*k1+Z[i+1]*k2+Z[d]*k3;o.y=Y[a]*k0+Y[i]*k1+Y[i+1]*k2+Y[d]*k3;const dx=mix(C.tx[i],C.tx[i+1],t),dz=mix(C.tz[i],C.tz[i+1],t),l=Math.hypot(dx,dz)||1;o.dx=dx/l;o.dz=dz/l;o.g=mix(C.tg[i],C.tg[i+1],t);
-  o.e=C.ex?mix(C.ex[i],C.ex[i+1],t):0;o.r=C.rw?mix(C.rw[i],C.rw[i+1],t)-C.hw:0;const m=t<.5?i:i+1;o.L=C.sw?C.sw[-1][m]:0;o.R=C.sw?C.sw[1][m]:0;return o}
+  o.e=C.ex?mix(C.ex[i],C.ex[i+1],t):0;o.r=C.rw?mix(C.rw[i],C.rw[i+1],t)-C.hw:0;const m=t<.5?i:i+1;o.L=C.sw?C.sw[-1][m]:0;o.R=C.sw?C.sw[1][m]:0;o.road=C.roads?.[m];return o}
 
 /* --- 描画の土台 --- */
 const scene=new THREE.Scene,cam=new THREE.PerspectiveCamera(58,1,.5,160000);
@@ -242,13 +225,11 @@ const terr=new THREE.Group;scene.add(terr);let nodes=new Map,MAXZ=18,LODK=1.25;
 const nk=(z,x,y)=>z+'/'+x+'/'+y;
 function node(z,x,y){const k=nk(z,x,y);let n=nodes.get(k);if(!n){n={z,x,y,k,size:O.k/2**z,mesh:null,t:0};n.cx=((x+.5)/2**z-O.u)*O.k;n.cz=((y+.5)/2**z-O.v)*O.k;nodes.set(k,n);build(n).catch(err=>{if(nodes.get(k)===n){n.failed=true;console.warn("地形の一部を省略しました",err)}})}n.t=clock.now;return n}
 async function build(n){const{z,x,y}=n,c0=C;if(z>=16&&mapAllowed()&&farIdx(n.cx,n.cz)[0]<n.size+300){const k=z-16;await Promise.race([vtile(x>>k,y>>k),new Promise(r=>setTimeout(r,7000))]);if(C!==c0||nodes.get(n.k)!==n)return}const dz=Math.min(z,DZ),q=2**(z-dz);
-  // The bundled DEM is already decoded. Offline terrain samples its two
-  // source grids directly instead of inflating each distant tile to 256².
   const[h,ph]=C.neutral?[null,neutralPhoto()]:await Promise.all([mapAllowed()?demTile(dz,x/q|0,y/q|0).p:null,photoTile(z,x,y).p]);if(C!==c0||nodes.get(n.k)!==n)return;
   const N=z<=12?64:z>17?30:z>=17?56:z>=15?40:32,S=N+3,pos=new Float32Array(S*S*3),uv=new Float32Array(S*S*2),nor=new Float32Array(S*S*3),idx=[];
   const span=256/q,ox=(x%q)*span,oy=(y%q)*span,sp=n.size/N,Hs=new Float32Array((N+3)*(N+3));
   for(let j=-1;j<=N+1;j++){if(z>=15&&j%8===7){await brk();if(C!==c0||nodes.get(n.k)!==n)return}for(let i=-1;i<=N+1;i++){const wx=n.cx+(i/N-.5)*n.size,wz=n.cz+(j/N-.5)*n.size;
-    let v=C.neutral?(z>=14?neutralHeight(wx,wz):C.min-6):h?patch(h,256,256,ox+i/N*span-.5,oy+j/N*span-.5)[0]:bakedH(wx/O.k+O.u,wz/O.k+O.v);if(z>=13&&LMK.length)v=padLM(wx,wz,v);if(z>=15)v=sidePad(wx,wz,v,z>16?0:sp);v=z>=15?shape(wx,wz,v,z>16?0:sp*.7):z>=13?shape(wx,wz,v,sp):v;if(z>=15)v=sideCap(wx,wz,v,z>16?0:sp);Hs[(j+1)*S+i+1]=v}}
+    let v=C.neutral?(z>=14?neutralHeight(wx,wz):C.min-6):h?patch(h,256,256,ox+i/N*span-.5,oy+j/N*span-.5)[0]:C.min-6;if(z>=13&&LMK.length)v=padLM(wx,wz,v);if(z>=15)v=sidePad(wx,wz,v,z>16?0:sp);v=z>=15?shape(wx,wz,v,z>16?0:sp*.7):z>=13?shape(wx,wz,v,sp):v;if(z>=15)v=sideCap(wx,wz,v,z>16?0:sp);Hs[(j+1)*S+i+1]=v}}
   for(let j=0;j<S;j++)for(let i=0;i<S;i++){const a=Math.min(N,Math.max(0,i-1)),b=Math.min(N,Math.max(0,j-1)),edge=i<1||j<1||i>N+1||j>N+1,o=j*S+i,H=(p,r)=>Hs[(r+1)*S+p+1];
     pos[o*3]=(a/N-.5)*n.size;pos[o*3+1]=H(a,b)-(edge?n.size*.02+2:0);pos[o*3+2]=(b/N-.5)*n.size;uv[o*2]=a/N;uv[o*2+1]=b/N;
     const nx=H(a-1,b)-H(a+1,b),nz=H(a,b-1)-H(a,b+1),l=Math.hypot(nx,2*sp,nz);nor[o*3]=nx/l;nor[o*3+1]=2*sp/l;nor[o*3+2]=nz/l;
@@ -267,7 +248,7 @@ function lod(){const p=cam.position,Z=10,n=2**Z,X=Math.floor((p.x/O.k+O.u)*n),Y=
   const go=q=>{q.t=clock.now;const dx=Math.max(0,Math.abs(p.x-q.cx)-q.size/2),dz=Math.max(0,Math.abs(p.z-q.cz)-q.size/2),d=Math.hypot(dx,dz,q.z>13&&!C.neutral?p.y-C.min>400?p.y-C.min-300:0:0);
     if(q.z<(set.q===0?16:set.q===1?17:MAXZ)&&d<q.size*LODK){const c=[0,1,2,3].map(i=>node(q.z+1,q.x*2+(i&1),q.y*2+(i>>1)));if(c.every(e=>e.mesh)){c.forEach(go);return}}
     if(q.mesh)q.mesh.visible=true};
-  for(let r=0;r<(set.q===0?2:3);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++)if(Math.max(Math.abs(i),Math.abs(j))===r&&(C.neutral||mapAllowed()||bakedCover(Z,X+i,Y+j)))go(node(Z,X+i,Y+j));
+  for(let r=0;r<(set.q===0?2:3);r++)for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++)if(Math.max(Math.abs(i),Math.abs(j))===r&&(C.neutral||mapAllowed()))go(node(Z,X+i,Y+j));
   for(const q of[...nodes.values()])if(clock.now-q.t>(smallGPU?6:14))killNode(q)}
 const terrReady=()=>{
   let v=0;
@@ -286,13 +267,12 @@ function leafAtlas(){const S=512,c=cv(S*2,S),g=c.getContext('2d'),r=rng(7);
   for(let y=24;y<495;y+=6){const w=(9+(y/495)*195)*(.72+.28*Math.abs(Math.sin(y*.11)));for(let i=0;i<w/1.5;i++){const x=S+256+(r()*2-1)*w,L=38+r()*130*(1-y/1000)+Math.sin(y*.11)*18;g.strokeStyle=`rgb(${L*.86|0},${L|0},${L*.78|0})`;g.lineWidth=1.4+r()*1.8;g.beginPath();g.moveTo(x,y);g.lineTo(x+(x-S-256)*.07+(r()-.5)*9,y+7+r()*12);g.stroke()}}
   return tex(c)}
 function grassTex(){const c=cv(256,128),g=c.getContext('2d'),r=rng(3);for(let i=0;i<150;i++){const x=r()*256,h=40+r()*80,L=90+r()*150;g.strokeStyle=`rgb(${L*.9|0},${L|0},${L*.62|0})`;g.lineWidth=1.6+r()*2.4;g.beginPath();g.moveTo(x,128);g.quadraticCurveTo(x+(r()-.5)*10,128-h*.6,x+(r()-.5)*40,128-h);g.stroke()}return tex(c)}
-function roadTex(narrow){const X=1024,c=cv(X),g=c.getContext('2d'),r=rng(5),px=X/(C.hw*2);g.fillStyle='#58595a';g.fillRect(0,0,X,X);
+function roadTex(){const X=1024,c=cv(X),g=c.getContext('2d'),r=rng(5);g.fillStyle='#58595a';g.fillRect(0,0,X,X);
   for(let i=0;i<90000;i++){const L=48+r()*r()*130,q=.8+r()*2.2;g.fillStyle=`rgba(${L},${L},${L+2},.55)`;g.fillRect(r()*X,r()*X,q,q)}
   for(let i=0;i<30;i++){g.fillStyle=r()<.5?'rgba(20,20,22,.05)':'rgba(190,188,180,.045)';g.beginPath();g.ellipse(r()*X,r()*X,30+r()*130,20+r()*90,r()*3,0,7);g.fill()}
-  const lanes=narrow?[.3,.7]:[.16,.37,.63,.84];for(const f of lanes){const x=X*f,q=g.createLinearGradient(x-70,0,x+70,0);q.addColorStop(0,'rgba(22,22,24,0)');q.addColorStop(.5,'rgba(22,22,24,.17)');q.addColorStop(1,'rgba(22,22,24,0)');g.fillStyle=q;g.fillRect(x-70,0,140,X)}
+  for(const f of [.27,.73]){const x=X*f,q=g.createLinearGradient(x-70,0,x+70,0);q.addColorStop(0,'rgba(22,22,24,0)');q.addColorStop(.5,'rgba(22,22,24,.17)');q.addColorStop(1,'rgba(22,22,24,0)');g.fillStyle=q;g.fillRect(x-70,0,140,X)}
   for(let k=0;k<7;k++){let x=r()*X,y=r()*X*.8;g.strokeStyle='rgba(24,24,26,.7)';g.lineWidth=1.4+r()*1.8;g.beginPath();g.moveTo(x,y);const v=r()<.5;for(let i=0;i<22;i++)g.lineTo(x+=v?r()*16-8:r()*16,y+=v?r()*17:r()*12-6);g.stroke()}
-  const line=(x,w,y,h)=>{g.fillStyle='rgba(236,235,228,.93)';g.fillRect(x-w/2,y,w,h);for(let i=0;i<h*w*.03;i++){g.fillStyle=`rgba(86,86,86,${.25+r()*.6})`;g.fillRect(x-w/2+r()*w,y+r()*h,1+r()*3,1+r()*4)}};
-  const e=g.createLinearGradient(0,0,X,0);e.addColorStop(0,'rgba(96,88,70,.55)');e.addColorStop(.035,'rgba(96,88,70,0)');e.addColorStop(.965,'rgba(96,88,70,0)');e.addColorStop(1,'rgba(96,88,70,.55)');g.fillStyle=e;g.fillRect(0,0,X,X);return tex(c,1)}
+  return tex(c,1)}
 function petalTex(t){const c=cv(1024,512),g=c.getContext('2d');g.drawImage(t.image,0,0);const d=g.getImageData(0,0,1024,512),p=d.data;for(let i=0;i<p.length;i+=4){const L=Math.min(255,120+p[i+1]*.72);p[i]=p[i+1]=p[i+2]=L}g.putImageData(d,0,0);return tex(c)}
 const T={leaf:leafAtlas(),grass:grassTex(),road:null};
 function flatN(m,wind){m.onBeforeCompile=s=>{s.uniforms.wt=TIME;
@@ -324,12 +304,34 @@ const m4=new THREE.Matrix4,qt=new THREE.Quaternion,UP=new THREE.Vector3(0,1,0),v
 function inst(g,mat,list,shadow,c0){if(!list.length)return null;const m=new THREE.InstancedMesh(g,mat,list.length);
   list.forEach((t,i)=>{m.setMatrixAt(i,m4.compose(v1.set(t[0],t[1],t[2]),qt.setFromAxisAngle(UP,t[4]),v2.set(t[3],t[5]||t[3],t[6]||t[3])));if(t[7])m.setColorAt(i,col.setRGB(...t[7],c0||THREE.SRGBColorSpace))});
   m.castShadow=!!shadow;m.receiveShadow=true;m.computeBoundingSphere();return m}
-function ribbon(s0,s1,off0,off1,dy0,dy1,vscale){const p=[],n=[],u=[],ix=[];const K=Math.max(1,Math.round((s1-s0)/2.5)),o={};
-  for(let i=0;i<=K;i++){const s=s0+(s1-s0)*i/K;at(s,o);const rx=-o.dz,rz=o.dx,q0=off0+Math.sign(off0)*o.r,q1=off1+Math.sign(off1)*o.r;p.push(o.x+rx*q0,o.y+dy0,o.z+rz*q0,o.x+rx*q1,o.y+dy1,o.z+rz*q1);n.push(0,1,0,0,1,0);u.push(0,s/vscale,1,s/vscale);if(i<K){const b=i*2;ix.push(b,b+1,b+2,b+1,b+3,b+2)}}
-  const g=new THREE.BufferGeometry;g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));g.setIndex(ix);return g}
+function ribbon(s0,s1,off0,off1,dy0,dy1,vscale){
+  const p=[],n=[],u=[],ix=[],K=Math.max(1,Math.round((s1-s0)/2.5));
+  const edge=(s,lanes)=>{
+    const o=at(s),rx=-o.dz,rz=o.dx,q0=off0-o.r,q1=off1+o.r;
+    p.push(o.x+rx*q0,o.y+dy0,o.z+rz*q0,o.x+rx*q1,o.y+dy1,o.z+rz*q1);
+    n.push(0,1,0,0,1,0);u.push(0,s/vscale,lanes,s/vscale);
+  };
+  // One pair of tyre tracks per lane. At a transition, duplicate only
+  // the boundary vertices so the texture never stretches across lanes.
+  let previous=0;
+  for(let i=0;i<K;i++){
+    const s=s0+(s1-s0)*i/K,e=s0+(s1-s0)*(i+1)/K;
+    const lanes=at((s+e)/2).road.lanes;
+    if(previous!==lanes)edge(s,lanes);
+    previous=lanes;
+    const b=p.length/3-2;
+    edge(e,lanes);
+    ix.push(b,b+1,b+2,b+1,b+3,b+2);
+  }
+  const g=new THREE.BufferGeometry;
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));g.setIndex(ix);
+  return g;
+}
 const brk=()=>new Promise(r=>setTimeout(r));
 async function seg(k){const S={k,o:null,done:0};segs.set(k,S);const c0=C,s0=k*SEG,s1=Math.min(C.len,s0+SEG),a=at((s0+s1)/2),alive=()=>C===c0&&segs.get(k)===S,g=S.o=new THREE.Group;side.add(g);
-  {const rd=new THREE.Mesh(ribbon(s0,s1+.05,-C.hw,C.hw,0,0,9),C.hw+at((s0+s1)/2).r>2.72?M.road:M.roadN);rd.receiveShadow=true;g.add(rd)}
+  {const rd=new THREE.Mesh(ribbon(s0,s1+.05,-C.hw,C.hw,0,0,9),M.road);rd.receiveShadow=true;g.add(rd)}
   const q=[];for(const dx of[-150,0,150])for(const dz of[-150,0,150])q.push(needH(a.x+dx,a.z+dz),needP(a.x+dx,a.z+dz));q.push(vNear(a.x,a.z,270));await Promise.all(q);if(!alive())return;
   const r=rng(k*7919+13),hw=C.hw;
   const L={petal:[],broad:[],conif:[],far:[],bush:[],grass:[],trunk:[]},spring=SEASON.value===1,autumn=SEASON.value===2;
@@ -346,7 +348,7 @@ async function seg(k){const S={k,o:null,done:0};segs.set(k,S);const c0=C,s0=k*SE
     else if(lum<135&&r()<.5){const H=1.2+r()*1.7;L.bush.push([x,y-.25,z,H*1.3,a,H,0,tint(p,1.5+r()*.4)])}}
   for(let i=0;i<260*density;i++){const o=at(s0+r()*(s1-s0)),sd=r()<.5?-1:1,d=112+r()*230,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;const p=photoRGB(x,z),lum=(p[0]+p[1]*2+p[2])/4;if(lum>98||p[1]<=p[0]||p[1]<=p[2]*1.12||nearest(x,z)[0]<60||inLM(x,z,3))continue;const y=rawH(x,z);if(y<.8)continue;const H=8+r()*6;L.far.push([x,y-.9,z,H*1.3,r()*6.28,H,0,tone(p)])}
   urban/=cnt||1;
-  if(spring||C.id==='nihondaira'&&s0>C.len-1500)for(let s=s0+5;s<s1;s+=11)for(const sd of[-1,1]){if(r()<.3||urban>.45)continue;const o=at(s),d=hw+2.6+o.e+r()*1.4,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+2||blocked(x,z,2))continue;const H=5.5+r()*2,y=groundY(x,z),a=r()*6.28;
+  if(spring)for(let s=s0+5;s<s1;s+=11)for(const sd of[-1,1]){if(r()<.3||urban>.45)continue;const o=at(s),d=hw+2.6+o.e+r()*1.4,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+2||blocked(x,z,2))continue;const H=5.5+r()*2,y=groundY(x,z),a=r()*6.28;
       L[spring||autumn?'petal':'broad'].push([x,y-.7,z,H*1.15,a,H,0,spring?[1,.76+r()*.08,.84+r()*.05]:autumn?[.85,.42+r()*.2,.15]:[.36+r()*.1,.45+r()*.1,.22]]);L.trunk.push([x,y-.2,z,H,a])}
   for(let i=0;i<260*density;i++){const o=at(s0+r()*(s1-s0)),sd=r()<.5?-1:1,d=hw+.55+o.e+r()*r()*7,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+.25||blocked(x,z,.3))continue;{const p=photoRGB(x,z);if(p[1]<p[0]*1.0||p[1]<p[2]*1.1)continue}const h=.25+r()*.5,b=.8+r()*.5;L.grass.push([x,groundY(x,z)-.06,z,.7+r()*.5,r()*6.28,h,0,autumn?[.75*b,.62*b,.34*b]:[.5*b,.55*b,.3*b]])}
   await brk();if(!alive())return;S.bush=L.bush;await city(S,k,s0,s1,r,g,urban,alive);if(!alive())return;await brk();if(!alive())return;
@@ -383,5 +385,5 @@ function roadside(s,ahead=560){const a=Math.max(0,Math.floor((s-110)/SEG)),b=Mat
     }});
     w++;
   }}
-function resetWorld(){[...segs.values()].forEach(killSeg);[...nodes.values()].forEach(killNode);for(const m of [M.road,M.roadN])if(m){m.map?.dispose();m.dispose()}
-  sweepSigns(true);M.road=new THREE.MeshLambertMaterial({map:roadTex(false)});M.roadN=new THREE.MeshLambertMaterial({map:roadTex(true)})}
+function resetWorld(){[...segs.values()].forEach(killSeg);[...nodes.values()].forEach(killNode);if(M.road){M.road.map?.dispose();M.road.dispose()}
+  sweepSigns(true);M.road=new THREE.MeshLambertMaterial({map:roadTex()})}

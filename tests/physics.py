@@ -10,7 +10,17 @@ const clock={now:0},o1={},o2={},V={an:[]},ui={gems(){}},store={set(){}},senVal=(
 let watts=200, pauses=0;
 const $=id=>({value:watts}),savePlace=()=>{},pauseRide=()=>{app.paused=true;app.pw=0;pauses++};
 """ + read('world').split('const scene=new THREE.Scene')[0] + '\n'+next(l for l in read('real').splitlines() if l.startswith('function tangents('))+'\n'+read('physics')+'\nfunction physics(dt){'+read('app').split('function physics(dt){')[1].split('function notifyRide()')[0]+"""
-for(const k of ['d10','d14'])B[k]=decodeDem({data:fs.readFileSync(k)});
+// Replay a test-only grid through the same 256px tile sampler as a map route.
+const heights=decodeDem({data:fs.readFileSync('d14')});
+demTile=(z,x,y)=>{
+ const h=new Float32Array(65536);
+ assert(z===14 && x>=14493 && x<14495 && y>=6489 && y<6492);
+ for(let row=0;row<256;row++){
+   const pos=((y-6489)*256+row)*512+(x-14493)*256;
+   h.set(heights.subarray(pos,pos+256),row*256);
+ }
+ return {h,p:Promise.resolve(h)};
+};
 function reset(source='demo'){
  Object.assign(app,{st:'ride',source,paused:false,remainder:0,sv:0,log:[],idle:0,t:0,kj:0,s:0,v:0,up:0,next:1000})
 }
@@ -47,7 +57,7 @@ function reset(source='demo'){
 """
 with tempfile.TemporaryDirectory() as t:
  d=Path(t)
- for n in ['d10','d14']:(d/n).write_bytes(Image.open(src/(n+'.png')).convert('RGBA').tobytes())
+ for n in ['d14']:(d/n).write_bytes(Image.open(src/(n+'.png')).convert('RGBA').tobytes())
  (d/'route.json').write_bytes((src/'route.json').read_bytes())
  (d/'run.cjs').write_text(program,encoding='utf8')
  subprocess.run(['node','run.cjs'],cwd=d,check=True)

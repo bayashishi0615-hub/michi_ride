@@ -1,0 +1,109 @@
+<style>
+#mapv{padding:0;display:grid;grid-template-rows:auto minmax(190px,1fr) auto;overflow:auto;background:#fff}
+.mapHead{display:flex;align-items:center;gap:6px;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));background:#fff}
+.mapHead h1{display:inline-flex;align-items:center;gap:8px;margin-right:auto;white-space:nowrap;padding:7px 12px;letter-spacing:.02em;font-size:19px;font-weight:900}
+.mapHead h1 small{color:#fff3ab;font-size:12px}
+.mapHead button{color:#12477a;font-size:14px;padding:0 9px}
+.mapHead button:hover,.mb button:not(.pri):enabled:hover{background:#e6f0fb}
+#mapStage{position:relative;isolation:isolate;overflow:hidden;background:#e0ebe8}
+#leaf{position:absolute;inset:0;font-family:inherit;z-index:0;outline-offset:-3px}
+#leaf .leaflet-control{border:none;border-radius:9px;box-shadow:0 1px 7px #16324738}
+#leaf .leaflet-control-attribution{border-radius:0;box-shadow:none;font-size:11px}
+#leaf .leaflet-control-zoom a{width:36px;height:36px;line-height:36px}
+#leaf .leaflet-control-layers-toggle{width:44px;height:44px}
+#leaf .leaflet-control-layers-expanded{font-size:14px;line-height:2.1}
+#leaf .leaflet-top .leaflet-control{margin:12px}
+#leaf a{color:#0a467f}
+#sf{position:absolute;top:12px;left:12px;display:flex;align-items:center;gap:6px;background:white;border-radius:10px;box-shadow:0 2px 12px #112c4c36;padding:3px 3px 3px 12px;width:min(360px,calc(100% - 84px))}
+#mapStage:has(.leaflet-control-layers-expanded) #sf{width:min(360px,calc(100% - 130px))}
+#sf input{flex:1;min-width:0;border:0;min-height:38px;font-size:16px;background:white;color:var(--ink);border-radius:6px}
+#sf svg{color:#46657c;width:19px;flex-shrink:0}
+#sf button{background:var(--b);color:white;min-height:38px;padding:0 15px;font-size:14px}
+#mapAlert{position:absolute;top:50%;left:50%;transform:translate(-50%,-42%);width:min(340px,92%);max-height:88%;overflow:auto;text-align:center;font-size:14px;background:white;box-shadow:0 3px 18px #17345236;border-radius:12px;padding:14px}
+#mapAlert button{padding:0 20px;margin-top:9px}
+#mapAlert:has(#retryMap:not([hidden])){width:fit-content;font-size:13px;padding:9px 14px}
+#mapAlert:has(#retryMap:not([hidden])) button{display:block;margin:5px auto 0;min-height:36px}
+#mapv .mb{padding:14px max(16px,env(safe-area-inset-right)) max(11px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:white;box-shadow:0 -3px 12px #0d325018;z-index:1}
+.mapStep{display:flex;gap:12px;align-items:center;min-height:48px}
+#stepPin,.pin{display:grid;place-items:center;flex-shrink:0;background:var(--b);color:white;font:bold 17px/1 sans-serif;border-radius:50%;width:34px;height:34px}
+.pin{border:3px solid white;box-shadow:0 2px 6px #091c39aa}
+#stepPin[data-step=G],.pin.goal{background:#ecbe21;color:#172b3c}
+#stepPin[data-step="✓"]{background:#0f7657}
+#mi{font-size:clamp(16px,4.2vw,19px);font-weight:900;line-height:1.3}
+#mapDetail{margin-top:3px;font-size:13px;line-height:1.45;color:#466076}
+#retryRoute{display:block;flex:none;min-height:40px;background:#edf3fc;color:var(--b);padding:0 9px}
+#mrow{display:flex;gap:6px;margin:12px 0}
+#mrow button,#gpx{font-size:14px;min-height:42px;padding:0 8px;white-space:nowrap;color:#133d63;background:#edf3f9}
+#mrow button{flex:1}
+#mrow #mp{color:#fff;background:var(--b);flex:1.45}
+#mp::after{content:' ⇄';font-size:14px}
+#mg{width:100%;min-height:50px;font-size:17px;display:flex;align-items:center;justify-content:center;gap:10px}
+#mg:disabled{background:#e1e7ec;color:#627383;opacity:1}
+.mapBottom{display:flex;align-items:center;gap:12px;margin-top:10px}
+#mapNotice{font-size:11px;line-height:1.55;flex:1;color:#4c6070}
+#mapNotice a{color:#114e8b}
+.saved:empty{display:none}.saved{padding-bottom:3px}
+.saved .sv button:first-child{max-width:min(65vw,240px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px}
+#saved .sv button+button{font-size:22px;color:#405972;min-width:40px;padding:0 10px}
+@media (min-width:800px), (orientation:landscape) and (min-width:600px){
+ #mapv{grid-template-columns:clamp(285px,33vw,390px) 1fr;grid-template-rows:auto 1fr}
+ .mapHead{grid-column:1;grid-row:1;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid #dee6ee}
+ #mapStage{grid-column:2;grid-row:1/3}
+ #mapv .mb{grid-column:1;grid-row:2;overflow:auto;box-shadow:none;padding-top:22px}
+ #leaf .leaflet-control-zoom a{width:40px;height:40px;line-height:40px}
+ #mrow{display:grid;grid-template-columns:1fr 1fr 1fr}
+ #mrow #mp{grid-column:1/-1;grid-row:1}
+ #mapv .mapStep{margin-bottom:18px}
+ #mapv #saved{flex-direction:column;overflow:auto}
+ #mapv .sv{justify-content:space-between}#mapv .sv button:first-child{text-align:left;flex:1}
+}
+@media (max-width:370px),(orientation:landscape) and (max-width:1040px){
+ .mapHead{gap:3px;padding:6px 9px}.mapHead button{font-size:13px;padding:0 6px}
+ .mapHead h1{font-size:16px;padding:8px 10px;gap:4px}
+ #mrow button,#gpx{font-size:13px;padding:0 5px}#mp::after{content:''}
+ #mapv .mb{padding:9px 10px max(7px,env(safe-area-inset-bottom))}
+ .mapStep{gap:8px}#stepPin{width:28px;height:28px}#mi{font-size:15px}
+}
+@media (max-height:500px) and (orientation:landscape){
+ #mapv .mapStep{margin-bottom:4px}
+ #mrow{margin:6px 0;gap:4px}#mrow button{min-height:36px}
+ #mg{min-height:43px}.mapBottom{margin-top:6px}
+ #mapv .mb{padding-top:5px}#mapNotice{font-size:10px}
+}
+</style>
+<section id="mapv" class="scr modal" aria-label="道を選ぶ" hidden>
+  <div class="mapHead">
+    <h1 class="board">みちライド<small>β 2</small></h1>
+    <button id="mapHistory">記録</button><button id="mapHelp">案内</button>
+    <button id="mapClose" class="ghost" hidden>戻る</button>
+  </div>
+  <div id="mapStage">
+    <div id="leaf" aria-label="地図でスタートとゴールを選ぶ"></div>
+    <form id="sf" role="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input id="sq" type="search" enterkeyhint="search" maxlength="100" autocomplete="off" placeholder="地名・住所で探す" aria-label="地名・住所で探す">
+      <button>検索</button>
+    </form>
+    <div id="mapAlert" hidden><p id="mapProblem" role="status"></p>
+      <button class="pri" id="mapEnable" hidden>外部地図をオンにする</button>
+      <button class="pri" id="retryMap" hidden>地図を再読み込み</button>
+    </div>
+  </div>
+  <div class="mb">
+    <div class="mapStep">
+      <span id="stepPin" aria-hidden="true">S</span>
+      <div role="status"><p id="mi">スタート地点をタップ</p><p id="mapDetail">地図を移動するか、地名で検索できます。</p></div>
+      <button id="retryRoute" hidden>再試行</button>
+    </div>
+    <div id="mrow">
+      <button id="mu" disabled>戻す</button><button id="mr" disabled>逆向き</button><button id="clearPath" disabled>消去</button>
+      <button id="mp" title="経路の種類を変更">自転車向き</button>
+    </div>
+    <button class="pri" id="mg" disabled>この道を走る <span aria-hidden="true">→</span></button>
+    <div class="mapBottom">
+      <button id="gpx">GPX読込</button>
+      <p id="mapNotice">検索語・地点・経路を外部地図に送信します。<br>経路 © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap contributors</a> · OSRM / FOSSGIS</p>
+    </div>
+    <div class="saved" id="saved" aria-label="保存した道"></div>
+  </div>
+</section>
