@@ -1,6 +1,6 @@
 /* ===== アプリ本体 ===== */
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('michi.'+k))??d}catch(_){return d}},set(k,v){try{localStorage.setItem('michi.'+k,JSON.stringify(v))}catch(_){}}};
-const set=Object.assign({weight:65,bike:8.5,diff:50,time:'day',wx:'clear',snd:1,q:2,proj:'car'},store.get('set',{}));
+const set=Object.assign({weight:65,bike:8.5,diff:50,time:'day',wx:'clear',snd:1,q:2,proj:'car',mode:'sim',erg:150,ap:1},store.get('set',{}));
 const own=Object.assign({gems:1200,items:['j.white','f.white','s.now'],j:'white',f:'white',s:'now'},store.get('own',{}));
 let scanData=store.get('scan',null),scanObj=null;
 const PREVIEW=window.top!==window||!navigator.bluetooth;
@@ -10,8 +10,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 function ask(t,p,btns=[['閉じる']]){$('dt').textContent=t;$('dp').textContent=p;$('db').replaceChildren(...btns.map(([l,f,c])=>{const b=document.createElement('button');b.textContent=l;b.className=c||'ghost';b.onclick=()=>{$('dlg').hidden=true;f?.()};return b}));$('dlg').hidden=false;$('db').lastChild.focus()}
 const ui={
   gems(){document.querySelectorAll('.gems').forEach(e=>e.textContent=own.gems.toLocaleString());store.set('own',own)},
-  trainer(){$('conn').textContent=TR.on?'接続中：'+TR.name:TR.dev?'再接続する':'Wahooに接続';$('demo').hidden=TR.on;if(app.st==='ride')toast(TR.on?'トレーナーに接続しました':'トレーナーの接続が切れました')},
-  course(){$('cname').textContent=C.name;$('cnote').textContent=C.note||'';$('fd').textContent=(C.len/1000).toFixed(1)+' km';$('fu').textContent=Math.round(C.up)+' m';$('fg').textContent=((C.y[C.n-1]-C.y[0])/C.len*100).toFixed(1)+' %';profile($('hprof'),-1)}};
+  trainer(){$('conn').textContent=TR.on?'接続中：'+TR.name:TR.dev?'再接続する':'Wahooに接続';$('demo').hidden=TR.on;devList();if(app.st==='ride')toast(TR.on?'トレーナーに接続しました':'トレーナーの接続が切れました')},
+  course(){$('cname').textContent=C.name;$('cnote').textContent=C.note||'';$('fd').textContent=(C.len/1000).toFixed(1)+' km';$('fu').textContent=Math.round(C.up)+' m';$('fg').textContent=((C.y[C.n-1]-C.y[0])/C.len*100).toFixed(1)+' %';profile($('hprof'),-1);const r=store.get('resume.'+C.id,0);$('cont').hidden=!(r>150&&r<C.len-100);$('cont').textContent=`続きから（${(r/1000).toFixed(1)} km地点）`}};
 let tt;function toast(m){$('msg').textContent=m;$('msg').style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>$('msg').style.opacity=0,2600)}
 const GC=g=>g<-1?'#7fb4dc':g<2?'#6aa84f':g<5?'#f1c21b':g<8?'#ef8a17':g<11?'#d8432b':'#8c1d2c';
 function profile(c,s){const w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio);if(!w)return;if(c.width!==w*d|0||c.height!==h*d|0){c.width=w*d;c.height=h*d}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
@@ -21,11 +21,11 @@ function profile(c,s){const w=c.clientWidth,h=c.clientHeight,d=Math.min(2,device
 /* --- 起動とコース --- */
 const NIHON={id:'nihondaira',name:'日本平',note:'清水側の市街地から農道を抜けて山頂へ。晴れた日は正面に富士山。',hw:2.5,ll:DATA.route};
 let rider,ghost,def=NIHON;
-function buildRider(){if(rider)scene.remove(rider.root);rider=makeRider({jersey:own.j,frame:own.f,scan:own.f==='scan'?scanObj:null});scene.add(rider.root);if(!ghost){ghost=makeRider({ghost:true});scene.add(ghost.root);ghost.root.visible=false}}
+function buildRider(){if(rider)scene.remove(rider.root);const t0=performance.now();rider=makeRider({jersey:own.j,frame:own.f,scan:own.f==='scan'?scanObj:null});app.rt=performance.now()-t0;scene.add(rider.root);if(!ghost){ghost=makeRider({ghost:true});scene.add(ghost.root);ghost.root.visible=false}}
 const SE={now:0,sakura:1,momiji:2};
 async function openCourse(d){app.st='load';$('ride').disabled=true;$('ride').textContent='地形を準備中';def=d;SEASON.value=SE[own.s]||0;
   const ll=d.ll;try{await makeCourse(d.id,d.name,ll,d.hw||3,d.eles,d.note)}catch(e){ask('このコースは作れませんでした','別の道でお試しください。');if(d!==NIHON)return openCourse(NIHON);throw e}
-  resetCity();await Promise.race([prefetch(),new Promise(r=>setTimeout(r,6000))]);widths();resetWorld();app.s=Math.min(30,C.len*.1);app.v=0;ui.course();weather();prefetch().then(v=>{if(!v||C.id!==d.id)return;$('cnote').textContent=(C.note||'')+(v.n?` 建物${v.n.toLocaleString()}棟を再現。`:'')});app.st='home';heroCam();placeRider(0);
+  resetCity();await landmarks();await Promise.race([prefetch(),new Promise(r=>setTimeout(r,6000))]);widths();resetWorld();buildLM();app.s=Math.min(30,C.len*.1);app.v=0;ui.course();weather();prefetch().then(v=>{if(!v||C.id!==d.id)return;$('cnote').textContent=(C.note||'')+(v.n?` 建物${v.n.toLocaleString()}棟を再現。`:'')});app.st='home';heroCam();placeRider(0);
   const t0=performance.now();const w=()=>{if(terrReady()||performance.now()-t0>25000){$('ride').disabled=false;$('ride').textContent='走る'}else setTimeout(w,300)};w()}
 function applyQ(){const q=+set.q;density=[.35,.7,1][q];sun.castShadow=q>0;ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1.2,1.7][q]));LODK=[.8,1.05,1.25][q];resize()}
 function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(C){if(app.st==='home')ui.course();}}
@@ -53,40 +53,43 @@ const placeRider=dt=>pose(rider,app.s,dt,app.v,legs(dt));
 
 /* --- 走行 --- */
 let wake=null;
-async function start(){audio();app.st='ride';legCad=0;Object.assign(app,{pw:0,cad:null,s:Math.min(8,C.len*.05),v:0,t:0,kj:0,up:0,log:[],snap:1,next:1000});app.s0=app.s;app.ann=-9;V.an.forEach(a=>a.done=0);$('home').hidden=true;$('hud').hidden=false;$('demo').hidden=TR.on;placeRider(.01);resize();
-  app.best=store.get('best.'+C.id,null);$('gho').hidden=!app.best;ghost.root.visible=!!app.best;TR.sent=null;
+async function start(from){from=typeof from==='number'?from:0;audio();app.st='ride';legCad=0;Object.assign(app,{pw:0,cad:null,s:from||Math.min(8,C.len*.05),hrs:0,hrn:0,idle:0,v:0,t:0,kj:0,up:0,log:[],snap:1,next:(from/1000|0)*1000+1000});C.cl?.forEach(c=>c.d=0);LMK.forEach(l=>l.seen=0);app.s0=app.s;app.ann=-9;V.an.forEach(a=>a.done=0);$('home').hidden=true;$('hud').hidden=false;$('demo').hidden=TR.on;placeRider(.01);resize();
+  app.best=from?null:store.get('best.'+C.id,null);$('gho').hidden=!app.best;ghost.root.visible=!!app.best;TR.sent=null;
   try{wake=await navigator.wakeLock?.request('screen')}catch(_){}
   if(!PREVIEW)try{await document.documentElement.requestFullscreen()}catch(_){}
   toast(app.best?'前回の自分と勝負！':C.name+' スタート')}
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&app.st==='ride')try{wake=await navigator.wakeLock?.request('screen')}catch(_){}});
 function physics(dt){const a=at(app.s,o1),m=set.weight+set.bike,P=TR.on?(clock.now-(TR.pt||0)<4?TR.power:0):+$('dw').value;app.pw=P;
-  app.cad=TR.on?(TR.cad!=null&&clock.now-(TR.ct||0)<4?TR.cad:null):P?78+Math.sin(clock.now*.3)*3:0;
+  const hr=senVal('hr'),sc=senVal('cad');if(hr){app.hrs+=hr*dt;app.hrn+=dt}
+  if(set.ap&&P<1&&app.v<.25){if((app.idle+=dt)>2){app.v=0;app.cad=TR.on?null:0;if(app.idle-dt<=2)$('auto').hidden=false;return}}else if(app.idle){app.idle=0;$('auto').hidden=true}
+  app.cad=sc!=null?sc:TR.on?(TR.cad!=null&&clock.now-(TR.ct||0)<4?TR.cad:null):P?78+Math.sin(clock.now*.3)*3:0;
   const n=Math.max(1,Math.ceil(dt/.05)),h=dt/n;for(let i=0;i<n;i++){const v=app.v,F=Math.min(P*.97/Math.max(v,1.2),260)-m*9.81*(Math.sin(Math.atan(a.g))+.0045)-.5*1.2*.34*v*v;app.v=Math.min(23,Math.max(0,v+F/m*h))}
   const y=a.y;app.s+=app.v*dt;app.t+=dt;app.kj+=P*dt/1000;const b=at(app.s,o1);app.up+=Math.max(0,b.y-y);
   if(!app.log.length||app.t-app.log[app.log.length-1][0]>=1)app.log.push([+app.t.toFixed(1),+app.s.toFixed(1),P|0,app.cad==null?0:app.cad|0,+b.y.toFixed(1)]);
-  if(TR.on){const f=at(app.s+app.v*.8,o2);TR.grade(f.g*100*set.diff/100)}
+  if(TR.on){if(set.mode==='erg')TR.erg(set.erg);else{const f=at(app.s+app.v*.8,o2);TR.grade(f.g*100*set.diff/100)}}
+  if(app.t-(app.sv||0)>10||app.t<app.sv){app.sv=app.t;store.set('resume.'+C.id,Math.round(app.s))}advise();
   if(app.s>app.next){own.gems+=5;ui.gems();toast(`${app.next/1000} km 通過　石 +5`);app.next+=1000}
   if(app.t-(app.ann||-9)>12&&app.s>120){const a=V.an.find(a=>!a.done&&a.s>app.s+5&&a.s<app.s+110);if(a){V.an.forEach(b=>{if(b.t===a.t)b.done=1});app.ann=app.t;toast('この近く：'+a.t)}}
   if(app.s>=C.len-1)finish(true)}
 function hud(){const a=at(app.s,o1),g=a.g*100;$('nw').textContent=app.pw|0;$('nv').textContent=(app.v*3.6).toFixed(0);$('nc').textContent=app.cad==null?'–':app.cad|0;$('ng').textContent=Math.abs(g).toFixed(0)+'%';$('dn').textContent=g>.5?'上り':g<-.5?'下り':'平坦';
-  $('nd').textContent=(app.s/1000).toFixed(2);$('ne').textContent=Math.round(a.y);$('nt').textContent=fmt(app.t);profile($('prof'),app.s);
+  $('nd').textContent=(app.s/1000).toFixed(2);$('ne').textContent=Math.round(a.y);$('nt').textContent=fmt(app.t);const hr=senVal('hr');$('nh').parentNode.hidden=hr==null;$('mini').style.marginTop=hr==null?'':'34px';if(hr!=null)$('nh').textContent=hr;const av=app.t>20?(app.s-app.s0)/app.t:0;$('eta').textContent=av>.8?`あと ${Math.max(1,Math.round((C.len-app.s)/av/60))}分`:`残り ${((C.len-app.s)/1000).toFixed(1)}km`;minimap();profile($('prof'),app.s);
   if(app.best){const i=app.best.p.findIndex(q=>q>=app.s),d=(i<0?app.best.p.length:i)-app.t;$('gho').replaceChildren(Object.assign(document.createElement('small'),{textContent:'前回より '}),(d>=0?'−':'+')+fmt(Math.abs(d)))}}
 function ghostStep(dt){if(!app.best||app.st!=='ride')return;const p=app.best.p,i=Math.min(p.length-2,app.t|0),s=i<0?0:Math.min(p[p.length-1],mix(p[i],p[i+1],Math.min(1,app.t-i))),v=(p[i+1]-p[i])||0;ghost.root.visible=Math.abs(s-app.s)>2.5||0;pose(ghost,s,dt,v,v?80:0);ghost.root.position.x-=o1.dz*1;ghost.root.position.z+=o1.dx*1}
 function finish(full){if(app.st!=='ride')return;app.st='done';ghost.root.visible=false;try{wake?.release()}catch(_){}
-  if(document.fullscreenElement)document.exitFullscreen();TR.grade(0);const km=(app.s-app.s0)/1000,gain=Math.round(km*8+app.up*.15)+(full?50:0);own.gems+=gain;ui.gems();
-  let rec=false;if(full){const o=app.best;if(!o||app.t<o.t){rec=!!o;const p=[];let j=0;for(let t=0;t<=app.t;t++){while(j<app.log.length-1&&app.log[j][0]<t)j++;p.push(Math.round(app.log[j][1]*10)/10)}store.set('best.'+C.id,{t:app.t,p})}}
-  const av=app.log.reduce((a,b)=>a+b[2],0)/(app.log.length||1);$('hud').hidden=true;$('res').hidden=false;$('rt').textContent=full?C.name+' 完走！':'おつかれさまでした';$('rs').textContent=(rec?'自己ベスト更新。':'')+`課金石を ${gain} 個もらいました。`;
-  $('rb').innerHTML=[[fmt(app.t),'時間'],[km.toFixed(2)+' km','距離'],[Math.round(app.up)+' m','獲得標高'],[Math.round(av)+' W','平均パワー'],[(app.t?km/app.t*3600:0).toFixed(1),'平均 km/h'],[Math.round(app.kj)+' kJ','運動量']].map(q=>`<div>${q[0]}<small>${q[1]}</small></div>`).join('');$('rx').hidden=window.top!==window||app.log.length<5;app.end=Date.now();$('rh').focus()}
+  if(document.fullscreenElement)document.exitFullscreen();TR.last=0;TR.grade(0);$('auto').hidden=true;store.set('resume.'+C.id,full?0:Math.round(app.s));const km=(app.s-app.s0)/1000,gain=Math.round(km*8+app.up*.15)+(full?50:0);own.gems+=gain;ui.gems();
+  let rec=false;if(full&&app.s0<60){const o=app.best;if(!o||app.t<o.t){rec=!!o;const p=[];let j=0;for(let t=0;t<=app.t;t++){while(j<app.log.length-1&&app.log[j][0]<t)j++;p.push(Math.round(app.log[j][1]*10)/10)}store.set('best.'+C.id,{t:app.t,p})}}
+  const av=app.log.reduce((a,b)=>a+b[2],0)/(app.log.length||1);if(km>.05)addHist({d:Date.now(),id:C.id,name:C.name,t:Math.round(app.t),km:+km.toFixed(2),up:Math.round(app.up),w:av,kj:Math.round(app.kj),hr:app.hrn>5?Math.round(app.hrs/app.hrn):0,full:full?1:0});$('hud').hidden=true;$('res').hidden=false;$('rt').textContent=full?C.name+' 完走！':'おつかれさまでした';$('rs').textContent=(rec?'自己ベスト更新。':'')+`課金石を ${gain} 個もらいました。`;
+  $('rb').innerHTML=[[fmt(app.t),'時間'],[km.toFixed(2)+' km','距離'],[Math.round(app.up)+' m','獲得標高'],[Math.round(av)+' W','平均パワー'],[(app.t?km/app.t*3600:0).toFixed(1),'平均 km/h'],[Math.round(app.kj)+' kJ','運動量'],...(app.hrn>5?[[Math.round(app.hrs/app.hrn),'平均心拍']]:[])].map(q=>`<div>${q[0]}<small>${q[1]}</small></div>`).join('');$('rx').hidden=window.top!==window||app.log.length<5;app.end=Date.now();$('rh').focus()}
 $('rx').onclick=()=>{const t0=app.end-app.t*1000,x=app.log.map(l=>{const a=at(l[1]),g=toLL(a.x,a.z);return`<Trackpoint><Time>${new Date(t0+l[0]*1000).toISOString()}</Time><Position><LatitudeDegrees>${g[0].toFixed(6)}</LatitudeDegrees><LongitudeDegrees>${g[1].toFixed(6)}</LongitudeDegrees></Position><AltitudeMeters>${l[4]}</AltitudeMeters><DistanceMeters>${(l[1]-app.s0).toFixed(1)}</DistanceMeters><Cadence>${Math.min(254,l[3])}</Cadence><Extensions><TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Watts>${l[2]}</Watts></TPX></Extensions></Trackpoint>`}).join('');
   const f=`<?xml version="1.0" encoding="UTF-8"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${new Date(t0).toISOString()}</Id><Lap StartTime="${new Date(t0).toISOString()}"><TotalTimeSeconds>${app.t.toFixed(1)}</TotalTimeSeconds><DistanceMeters>${(app.s-app.s0).toFixed(1)}</DistanceMeters><Calories>${Math.round(app.kj)}</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>${x}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([f],{type:'application/xml'}));a.download='michi-ride.tcx';a.click()};
 $('rh').onclick=()=>{$('res').hidden=true;$('home').hidden=false;app.st='home';app.s=Math.min(30,C.len*.1);heroCam();ui.course()};
 $('ride').onclick=start;$('camb').onclick=()=>{app.cam=(app.cam+1)%4;app.snap=1;toast(['うしろから','自分の目線','上から','横から'][app.cam])};
-$('pau').onclick=()=>ask('ここで終わりますか？','ここまでの記録と石は残ります。',[['続ける'],['終了する',()=>finish(false),'pri']]);
+$('pau').onclick=()=>ask('一時停止中','終わっても、記録と石は残り、次は続きから走れます。',[['終わる',()=>finish(false)],['写真を撮る',()=>photo()],['続ける',null,'pri']]);$('cont').onclick=()=>start(store.get('resume.'+C.id,0));$('phb').onclick=photo;
 $('dw').oninput=()=>$('dwv').textContent=$('dw').value+'W';
-$('conn').onclick=async()=>{if(TR.on)return ask('接続中です',`${TR.name}（${TR.mode==='FTMS'?'FTMS':'Wahoo'}方式）につながっています。`,[['閉じる'],['切断する',()=>{TR.stop=true;TR.dev.gatt.disconnect()}]]);
+$('conn').onclick=()=>trainerClick();async function trainerClick(){if(TR.on)return ask('接続中です',`${TR.name}（${TR.mode==='FTMS'?'FTMS':'Wahoo'}方式）につながっています。`,[['閉じる'],['切断する',()=>{TR.stop=true;TR.dev.gatt.disconnect()}]]);
   if(PREVIEW)return ask('この画面ではBluetoothを使えません','Wahooとの接続は、アプリのファイルを自分のURLで公開し、AndroidのChromeで開いたときに使えます。ここでは「おためし」のスライダーで走れます。');
-  TR.stop=false;$('conn').textContent='接続しています';try{await TR.connect(TR.dev&&!TR.on?TR.dev:null)}catch(e){ui.trainer();if(e.name!=='NotFoundError')ask('接続できませんでした','ZwiftやWahooアプリを閉じ、KICKRを一度こいで起こしてから、もう一度お試しください。')}};
+  TR.stop=false;$('conn').textContent='接続しています';try{await TR.connect(TR.dev&&!TR.on?TR.dev:null)}catch(e){ui.trainer();if(e.name!=='NotFoundError')ask('接続できませんでした','ZwiftやWahooアプリを閉じ、KICKRを一度こいで起こしてから、もう一度お試しください。')}}
 
 /* --- ショップ --- */
 const SHOP=[['ジャージ','j',[['white','スタンダード',0],['tea','茶畑グリーン',150],['fuji','富士ブルー',200],['mikan','みかん',200],['sakura','桜えび',250]]],['フレーム','f',[['white','ホワイト',0],['red','レッド',150],['green','深緑',200],['black','ブラック',200],['scan','自分の愛車',500]]],['景色','s',[['now','いまの季節',0],['sakura','桜の季節',300],['momiji','紅葉の季節',300]]]];
@@ -139,13 +142,14 @@ $('mu').onclick=()=>{if(map){pts.pop();route()}};$('mr').onclick=()=>{if(map&&pt
 const place=async q=>{const r=await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q='+encodeURIComponent(q));return(await r.json())[0]};
 $('sf').onsubmit=async e=>{e.preventDefault();const q=$('sq').value.trim();if(!q||!map)return;$('sq').blur();try{const j=await place(q);if(!j)throw 0;map.setView([j.geometry.coordinates[1],j.geometry.coordinates[0]],15)}catch(_){$('mi').textContent='見つかりませんでした。市町村名から入れてみてください。'}};
 $('mg').onclick=()=>{const f=found;if(!f)return;const n=new Date,name=($('sq').value.trim()||'マイコース')+` ${(f.d/1000).toFixed(1)}km`,k=Math.max(1,Math.ceil(f.ll.length/3000)),d={id:'c'+n.getTime().toString(36),name,note:'地図で選んだコース',hw:set.proj==='car'?3.1:2.5,ll:f.ll.filter((_,i)=>i%k===0||i===f.ll.length-1).map(p=>p.map(v=>+v.toFixed(5)))};store.set('courses',[d,...store.get('courses',[])].slice(0,12));closeAll();openCourse(d)};
-function savedList(){const l=[NIHON,{...NIHON,id:'nihondaira-dn',name:'日本平（下り）',note:'山頂から清水の街へ。駿河湾側へ一気に下る。',ll:[...NIHON.ll].reverse()},...store.get('courses',[])];$('saved').replaceChildren(...l.map(d=>{const b=document.createElement('button');b.textContent=d.name;b.onclick=()=>{closeAll();openCourse(d)};return b}))}
+function savedList(){const l=[NIHON,{...NIHON,id:'nihondaira-dn',name:'日本平（下り）',note:'山頂から清水の街へ。駿河湾側へ一気に下る。',ll:[...NIHON.ll].reverse()},...store.get('courses',[])];$('saved').replaceChildren(...l.map(d=>{const b=document.createElement('button');b.textContent=d.name;b.onclick=()=>{closeAll();openCourse(d)};if(!/^[cg]/.test(d.id))return b;const w=document.createElement('span'),x=document.createElement('button');w.className='sv';x.textContent='×';x.setAttribute('aria-label',d.name+'を削除');x.onclick=()=>ask(`「${d.name}」を削除しますか？`,'走った記録は残ります。',[['やめる'],['削除する',()=>{store.set('courses',store.get('courses',[]).filter(q=>q.id!==d.id));savedList()},'pri']]);w.append(b,x);return w}))}
 
 /* --- 画面の開け閉め --- */
-const closeAll=()=>['shop','sets','mapv','scan'].forEach(i=>$(i).hidden=true);
-function open_(i){closeAll();$(i).hidden=false;({shop,scan,mapv:openMap}[i])?.()}
-document.querySelectorAll('.x').forEach(b=>b.onclick=closeAll);$('gemb').onclick=$('shopb').onclick=()=>open_('shop');$('scanb').onclick=()=>open_('scan');$('mapb').onclick=()=>open_('mapv');$('setb').onclick=()=>open_('sets');
-const sync=()=>{$('w').value=set.weight;$('wv').textContent=set.weight;$('df').value=set.diff;$('dfv').textContent=set.diff;$('tm').value=set.time;$('wx').value=set.wx;$('sd').value=set.snd;$('ql').value=set.q;store.set('set',set)};
+const closeAll=()=>['shop','sets','mapv','scan','histv'].forEach(i=>$(i).hidden=true);
+function open_(i){closeAll();$(i).hidden=false;({shop,scan,mapv:openMap,histv:history_,sets:devList}[i])?.()}
+document.querySelectorAll('.x').forEach(b=>b.onclick=closeAll);$('gemb').onclick=$('shopb').onclick=()=>open_('shop');$('scanb').onclick=()=>open_('scan');$('mapb').onclick=()=>open_('mapv');$('setb').onclick=()=>open_('sets');$('histb').onclick=()=>open_('histv');$('gpx').onclick=gpxIn;
+$('md').onchange=e=>{set.mode=e.target.value;sync()};$('eg').oninput=e=>{set.erg=+e.target.value;sync()};$('ap').onchange=e=>{set.ap=+e.target.value;sync()};
+const sync=()=>{$('w').value=set.weight;$('wv').textContent=set.weight;$('df').value=set.diff;$('dfv').textContent=set.diff;$('tm').value=set.time;$('wx').value=set.wx;$('sd').value=set.snd;$('md').value=set.mode;$('eg').value=set.erg;$('egv').textContent=set.erg;$('egl').hidden=set.mode!=='erg';$('ap').value=set.ap;$('ql').value=set.q;store.set('set',set)};
 $('w').oninput=e=>{set.weight=+e.target.value;sync()};$('df').oninput=e=>{set.diff=+e.target.value;sync()};$('tm').onchange=e=>{set.time=e.target.value;weather();sync()};$('wx').onchange=e=>{set.wx=e.target.value;$('wxn').textContent='';weather();sync()};$('sd').onchange=e=>{set.snd=+e.target.value;sync();if(set.snd)audio()};$('ql').onchange=e=>{set.q=+e.target.value;sync();applyQ();[...segs.values()].forEach(killSeg)};
 
 /* --- ループ --- */
@@ -161,4 +165,4 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000)
   if(new URLSearchParams(location.search).has('baked'))LIVE=false;
   await scanInit();if(own.f==='scan'&&!scanObj)own.f='white';applyQ();resize();
   C=null;buildRider();requestAnimationFrame(loop);await openCourse(NIHON)})().catch(e=>{console.error(e);$('cname').textContent='表示できませんでした';$('cnote').textContent='ChromeでWebGLが有効か確かめて、もう一度開いてください。'});
-if(new URLSearchParams(location.search).has('test'))window.__t={app,TR,frame,THREE,cam,scene,ren,at,lod,segs,nodes,own,set,V:()=>V,mood,weather,W,vtile,blocked,start,finish,hold(v){hold=v},get C(){return C},setSt:s=>app.st=s};
+if(new URLSearchParams(location.search).has('test'))window.__t={app,TR,frame,THREE,cam,scene,ren,at,lod,segs,nodes,own,set,V:()=>V,mood,weather,W,LMK:()=>LMK,minimap,hist,vtile,blocked,start,finish,hold(v){hold=v},get C(){return C},setSt:s=>app.st=s};

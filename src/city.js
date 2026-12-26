@@ -13,7 +13,7 @@ let V={t:new Map,bh:new Map,rh:new Map,bs:new Map,rs:new Map,an:[],mo:new Map,n:
 const UPK=new Set(['roof','flat','road']),CK=(x,z)=>Math.floor(x/30)+','+Math.floor(z/30),put2=(m,k,v)=>{const l=m.get(k);l?l.push(v):m.set(k,[v])};
 function farIdx(x,z){let b=1e18,I=0;for(let i=0;i<C.n;i+=6){const d=(C.x[i]-x)**2+(C.z[i]-z)**2;if(d<b){b=d;I=i}}return[Math.sqrt(b),I]}
 function addB(p,code,k){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,ar=0;p.forEach((a,i)=>{const q=p[(i+1)%p.length];ar+=a[0]*q[1]-q[0]*a[1];x0=Math.min(x0,a[0]);x1=Math.max(x1,a[0]);z0=Math.min(z0,a[1]);z1=Math.max(z1,a[1])});
-  ar=Math.abs(ar/2);if(ar<6)return false;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length],L=Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),n=Math.max(1,Math.ceil(L/3));for(let j=0;j<n;j++){const[d,,I]=nearest(mix(p[i][0],q[0],j/n),mix(p[i][1],q[1],j/n));if(I>=0&&d<C.hw+.5)return false}}
+  ar=Math.abs(ar/2);if(ar<6||inLM((x0+x1)/2,(z0+z1)/2))return false;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length],L=Math.hypot(q[0]-p[i][0],q[1]-p[i][1]),n=Math.max(1,Math.ceil(L/3));for(let j=0;j<n;j++){const[d,,I]=nearest(mix(p[i][0],q[0],j/n),mix(p[i][1],q[1],j/n));if(I>=0&&d<C.hw+.5)return false}}
   const B={p,ar,code,x:(x0+x1)/2,z:(z0+z1)/2,x0,x1,z0,z1};for(let i=Math.floor(x0/30);i<=Math.floor(x1/30);i++)for(let j=Math.floor(z0/30);j<=Math.floor(z1/30);j++)put2(V.bh,i+','+j,B);put2(V.bs,k,B);V.n++;return true}
 const WD=s=>{s=String(s??'');return/19\.5m以上/.test(s)?20:/13m/.test(s)&&/19/.test(s)?14:/5\.5m.*13m/.test(s)?6.6:/3m.*5\.5m/.test(s)?4:/3m未満/.test(s)?2.6:3.6};
 function vtile(x,y){const k=x+'/'+y;if(!V.t.has(k)){const v=V;v.t.set(k,(async()=>{if(!LIVE)return v.bad++;
@@ -33,7 +33,7 @@ function road2(l,w){const q=[];for(let i=1;i<l.length;i++){const[a,b]=l[i-1],[c,
 const vNear=(x,z,rad)=>{const n=65536,f=(a,b)=>[Math.floor((a/O.k+O.u)*n),Math.floor((b/O.k+O.v)*n)],[a,b]=f(x-rad,z-rad),[c,d]=f(x+rad,z+rad),l=[];for(let i=a;i<=c;i++)for(let j=b;j<=d;j++)l.push(vtile(i,j));return Promise.all(l)};
 const inPoly=(p,x,z)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++)if(p[i][1]>z!==p[j][1]>z&&x<(p[j][0]-p[i][0])*(z-p[i][1])/(p[j][1]-p[i][1])+p[i][0])c=!c;return c};
 const segD=(a,b,x,z)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(a[0]+dx*t-x,a[1]+dz*t-z)};
-function blocked(x,z,m){for(const B of V.bh.get(CK(x,z))||[]){if(x<B.x0-m||x>B.x1+m||z<B.z0-m||z>B.z1+m)continue;if(inPoly(B.p,x,z))return true;for(let i=0;i<B.p.length;i++)if(segD(B.p[i],B.p[(i+1)%B.p.length],x,z)<m)return true}
+function blocked(x,z,m){if(inLM(x,z,m))return true;for(const B of V.bh.get(CK(x,z))||[]){if(x<B.x0-m||x>B.x1+m||z<B.z0-m||z>B.z1+m)continue;if(inPoly(B.p,x,z))return true;for(let i=0;i<B.p.length;i++)if(segD(B.p[i],B.p[(i+1)%B.p.length],x,z)<m)return true}
   const i=Math.floor(x/30),j=Math.floor(z/30);for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const r of V.rh.get((i+a)+','+(j+b))||[])if((r[0]-x)**2+(r[1]-z)**2<(r[2]+m+.4)**2)return true;return false}
 const builtNear=(x,z,R)=>{const i=Math.floor(x/30),j=Math.floor(z/30),n=Math.ceil(R/30);let c=0;for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++)for(const B of V.bh.get((i+a)+','+(j+b))||[])if(Math.hypot(B.x-x,B.z-z)<R)c++;return c};
 

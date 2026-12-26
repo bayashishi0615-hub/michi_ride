@@ -97,7 +97,7 @@ function shape(px,pz,h,sp=0){const[d,ry,i]=nearest(px,pz);if(i<0||d>40)return h;
   /* つづら折りで隣り合う道：低い方の路面より地面を上げない */
   const R=C.hw+4.4+sp*1.2,cx=px/40|0,cz=pz/40|0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const l=C.hash.get((cx+a)+','+(cz+b));if(l)for(const q of l)if(Math.abs(q-i)>8&&C.y[q]<ry-.3){const D=Math.hypot(C.x[q]-px,C.z[q]-pz)-(C.ex?C.ex[q]:0);if(D<R+3)y=Math.min(y,mix(C.y[q]-.12,y,smooth(R-1,R+3,D)))}}
   return y}
-const groundY=(x,z)=>shape(x,z,rawH(x,z));
+const groundY=(x,z)=>shape(x,z,LMK.length?padLM(x,z,rawH(x,z)):rawH(x,z));
 function at(s,o={}){s=Math.min(C.len-.01,Math.max(0,s));let i=Math.min(C.n-2,s/C.len*C.n|0);while(i>0&&C.s[i]>s)i--;while(i<C.n-2&&C.s[i+1]<=s)i++;
   const t=(s-C.s[i])/(C.s[i+1]-C.s[i]||1);o.x=mix(C.x[i],C.x[i+1],t);o.y=mix(C.y[i],C.y[i+1],t);o.z=mix(C.z[i],C.z[i+1],t);
   const a=Math.max(0,i-1),b=Math.min(C.n-1,i+2);let dx=C.x[b]-C.x[a],dz=C.z[b]-C.z[a],l=Math.hypot(dx,dz)||1;o.dx=dx/l;o.dz=dz/l;o.g=(C.y[b]-C.y[a])/l;o.e=C.ex?C.ex[i]:0;return o}
@@ -153,7 +153,7 @@ async function build(n){const{z,x,y}=n,c0=C,dz=Math.min(z,DZ),q=2**(z-dz);
   const N=z<=12?64:z>=17?56:z>=15?40:32,S=N+3,pos=new Float32Array(S*S*3),uv=new Float32Array(S*S*2),nor=new Float32Array(S*S*3),idx=[];
   const span=256/q,ox=(x%q)*span,oy=(y%q)*span,sp=n.size/N,Hs=new Float32Array((N+3)*(N+3));
   for(let j=-1;j<=N+1;j++)for(let i=-1;i<=N+1;i++){const wx=n.cx+(i/N-.5)*n.size,wz=n.cz+(j/N-.5)*n.size;
-    let v=patch(h,256,256,ox+i/N*span-.5,oy+j/N*span-.5)[0];v=z>=15?shape(wx,wz,v,z>16?0:sp*.7):z>=13?shape(wx,wz,v,sp):v;Hs[(j+1)*S+i+1]=v}
+    let v=patch(h,256,256,ox+i/N*span-.5,oy+j/N*span-.5)[0];if(z>=13&&LMK.length)v=padLM(wx,wz,v);v=z>=15?shape(wx,wz,v,z>16?0:sp*.7):z>=13?shape(wx,wz,v,sp):v;Hs[(j+1)*S+i+1]=v}
   for(let j=0;j<S;j++)for(let i=0;i<S;i++){const a=Math.min(N,Math.max(0,i-1)),b=Math.min(N,Math.max(0,j-1)),edge=i<1||j<1||i>N+1||j>N+1,o=j*S+i,H=(p,r)=>Hs[(r+1)*S+p+1];
     pos[o*3]=(a/N-.5)*n.size;pos[o*3+1]=H(a,b)-(edge?n.size*.02+2:0);pos[o*3+2]=(b/N-.5)*n.size;uv[o*2]=a/N;uv[o*2+1]=b/N;
     const nx=H(a-1,b)-H(a+1,b),nz=H(a,b-1)-H(a,b+1),l=Math.hypot(nx,2*sp,nz);nor[o*3]=nx/l;nor[o*3+1]=2*sp/l;nor[o*3+2]=nz/l;
@@ -240,7 +240,7 @@ async function seg(k){const S={k,o:null,done:0};segs.set(k,S);const c0=C,s0=k*SE
       if(nd<48){const near=nd<hw+3.4?.62:1;L[con?'conif':'broad'].push([x,y-.5,z,H*near*(con?.8:1),a,H*near*1.05,0,con&&!autumn?tint(p,2.1+r()*.5):tone(p)]);L.trunk.push([x,y-.4,z,H*near,a])}
       else L.far.push([x,y-.7,z,H*1.12,a,H,0,tone(p)])}
     else if(lum<135&&r()<.5){const H=1.2+r()*1.7;L.bush.push([x,y-.25,z,H*1.3,a,H,0,tint(p,1.5+r()*.4)])}}
-  for(let i=0;i<260*density;i++){const o=at(s0+r()*(s1-s0)),sd=r()<.5?-1:1,d=112+r()*230,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;const p=photoRGB(x,z),lum=(p[0]+p[1]*2+p[2])/4;if(lum>98||p[1]<=p[0]||p[1]<=p[2]*1.12||nearest(x,z)[0]<60)continue;const y=rawH(x,z);if(y<.8)continue;const H=8+r()*6;L.far.push([x,y-.9,z,H*1.3,r()*6.28,H,0,tone(p)])}
+  for(let i=0;i<260*density;i++){const o=at(s0+r()*(s1-s0)),sd=r()<.5?-1:1,d=112+r()*230,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;const p=photoRGB(x,z),lum=(p[0]+p[1]*2+p[2])/4;if(lum>98||p[1]<=p[0]||p[1]<=p[2]*1.12||nearest(x,z)[0]<60||inLM(x,z,3))continue;const y=rawH(x,z);if(y<.8)continue;const H=8+r()*6;L.far.push([x,y-.9,z,H*1.3,r()*6.28,H,0,tone(p)])}
   urban/=cnt||1;
   if(spring||C.id==='nihondaira'&&s0>C.len-1500)for(let s=s0+5;s<s1;s+=11)for(const sd of[-1,1]){if(r()<.3||urban>.45)continue;const o=at(s),d=hw+2.6+o.e+r()*1.4,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+2||blocked(x,z,2))continue;const H=5.5+r()*2,y=groundY(x,z),a=r()*6.28;
       L[spring||autumn?'petal':'broad'].push([x,y-.7,z,H*1.15,a,H,0,spring?[1,.76+r()*.08,.84+r()*.05]:autumn?[.85,.42+r()*.2,.15]:[.36+r()*.1,.45+r()*.1,.22]]);L.trunk.push([x,y-.2,z,H,a])}
