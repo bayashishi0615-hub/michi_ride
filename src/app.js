@@ -39,16 +39,21 @@ function camera(dt){
   const f=cam.aspect<1?70:58;if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}
   const p=rider.root.position,a=at(app.s-3,o2),b=at(app.s+9,o3);let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
   if(app.cam===1){cam.position.set(p.x+dx*.35,p.y+1.62,p.z+dz*.35);const c=at(app.s+16,o3);cam.lookAt(c.x,c.y+.9,c.z);return}
+  if(app.cam===3){const k=app.snap?1:1-Math.exp(-dt*7);app.snap=0;const w=cam.aspect<1?4.1:3.3,tx=p.x-dz*w+dx*.5,tz=p.z+dx*w+dz*.5,ty=Math.max(p.y+1.15,groundY(tx,tz)+.7);cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*.2,p.y+(cam.aspect<1?.6:.45),p.z+dz*.2);return}
   const D=app.cam===2?16:cam.aspect<1?5.6:4.6,H=app.cam===2?8:2.15,tx=p.x-dx*D-dz*.55,tz=p.z-dz*D+dx*.55,back=at(app.s-D,o2);const ty=Math.max(back.y+H*.8,p.y+H,groundY(tx,tz)+.9);
   const k=app.snap?1:1-Math.exp(-dt*5);app.snap=0;cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*7,p.y+(app.cam===2?0:cam.aspect>1.3?.35:1.25)+(b.y-p.y)*.45,p.z+dz*7)}
 let lean=0;
 function pose(r,s,dt,v,cad){const a=at(s,o1),b=at(s+6,o2);const lx=-a.dz*-1.1,lz=a.dx*-1.1;r.root.position.set(a.x+lx,a.y+.005,a.z+lz);r.root.rotation.order='YXZ';r.root.rotation.y=Math.atan2(a.dx,a.dz);r.root.rotation.x=-Math.atan(a.g);
   const cr=a.dx*b.dz-a.dz*b.dx,L=Math.max(-.32,Math.min(.32,Math.atan(cr/6*v*v/9.8)));lean+=(L-lean)*Math.min(1,dt*3);r.step(dt,v,cad,a.g,r===rider?lean:0);return a}
-const placeRider=dt=>pose(rider,app.s,dt,app.v,app.cad||0);
+/* 脚の回転：実測rpmがあればそれを、無ければ出力と勾配から推定（画面のrpm表示には使わない） */
+let legCad=0;
+function legs(dt){const P=app.pw,g=C?at(app.s,o1).g*100:0,real=app.cad>15?app.cad:0,want=app.st!=='ride'||P<8?0:real||Math.max(52,Math.min(96,74+P*.06-Math.max(0,g)*2));
+  legCad+=(want-legCad)*Math.min(1,dt*(want?3.5:2.2));if(!want&&legCad<4)legCad=0;return legCad}
+const placeRider=dt=>pose(rider,app.s,dt,app.v,legs(dt));
 
 /* --- 走行 --- */
 let wake=null;
-async function start(){app.st='ride';Object.assign(app,{s:Math.min(8,C.len*.05),v:0,t:0,kj:0,up:0,log:[],snap:1,next:1000});app.s0=app.s;$('home').hidden=true;$('hud').hidden=false;$('demo').hidden=TR.on;placeRider(.01);resize();
+async function start(){app.st='ride';legCad=0;Object.assign(app,{pw:0,cad:null,s:Math.min(8,C.len*.05),v:0,t:0,kj:0,up:0,log:[],snap:1,next:1000});app.s0=app.s;$('home').hidden=true;$('hud').hidden=false;$('demo').hidden=TR.on;placeRider(.01);resize();
   app.best=store.get('best.'+C.id,null);$('gho').hidden=!app.best;ghost.root.visible=!!app.best;TR.sent=null;
   try{wake=await navigator.wakeLock?.request('screen')}catch(_){}
   if(!PREVIEW)try{await document.documentElement.requestFullscreen()}catch(_){}
@@ -75,7 +80,7 @@ $('rx').onclick=()=>{const t0=app.end-app.t*1000,x=app.log.map(l=>{const a=at(l[
   const f=`<?xml version="1.0" encoding="UTF-8"?><TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${new Date(t0).toISOString()}</Id><Lap StartTime="${new Date(t0).toISOString()}"><TotalTimeSeconds>${app.t.toFixed(1)}</TotalTimeSeconds><DistanceMeters>${(app.s-app.s0).toFixed(1)}</DistanceMeters><Calories>${Math.round(app.kj)}</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>${x}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([f],{type:'application/xml'}));a.download='michi-ride.tcx';a.click()};
 $('rh').onclick=()=>{$('res').hidden=true;$('home').hidden=false;app.st='home';app.s=Math.min(30,C.len*.1);heroCam();ui.course()};
-$('ride').onclick=start;$('camb').onclick=()=>{app.cam=(app.cam+1)%3;app.snap=1;toast(['うしろから','自分の目線','上から'][app.cam])};
+$('ride').onclick=start;$('camb').onclick=()=>{app.cam=(app.cam+1)%4;app.snap=1;toast(['うしろから','自分の目線','上から','横から'][app.cam])};
 $('pau').onclick=()=>ask('ここで終わりますか？','ここまでの記録と石は残ります。',[['続ける'],['終了する',()=>finish(false),'pri']]);
 $('dw').oninput=()=>$('dwv').textContent=$('dw').value+'W';
 $('conn').onclick=async()=>{if(TR.on)return ask('接続中です',`${TR.name}（${TR.mode==='FTMS'?'FTMS':'Wahoo'}方式）につながっています。`,[['閉じる'],['切断する',()=>{TR.stop=true;TR.dev.gatt.disconnect()}]]);
