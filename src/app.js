@@ -1,6 +1,6 @@
 /* ===== アプリ本体 ===== */
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('michi.'+k))??d}catch(_){return d}},set(k,v){try{localStorage.setItem('michi.'+k,JSON.stringify(v))}catch(_){}}};
-const set=Object.assign({weight:65,bike:8.5,diff:50,time:'day',q:2,proj:'car'},store.get('set',{}));
+const set=Object.assign({weight:65,bike:8.5,diff:50,time:'day',wx:'clear',snd:1,q:2,proj:'car'},store.get('set',{}));
 const own=Object.assign({gems:1200,items:['j.white','f.white','s.now'],j:'white',f:'white',s:'now'},store.get('own',{}));
 let scanData=store.get('scan',null),scanObj=null;
 const PREVIEW=window.top!==window||!navigator.bluetooth;
@@ -25,7 +25,7 @@ function buildRider(){if(rider)scene.remove(rider.root);rider=makeRider({jersey:
 const SE={now:0,sakura:1,momiji:2};
 async function openCourse(d){app.st='load';$('ride').disabled=true;$('ride').textContent='地形を準備中';def=d;SEASON.value=SE[own.s]||0;
   const ll=d.ll;try{await makeCourse(d.id,d.name,ll,d.hw||3,d.eles,d.note)}catch(e){ask('このコースは作れませんでした','別の道でお試しください。');if(d!==NIHON)return openCourse(NIHON);throw e}
-  resetWorld();app.s=Math.min(30,C.len*.1);app.v=0;ui.course();loadBuildings();app.st='home';heroCam();placeRider(0);
+  resetWorld();app.s=Math.min(30,C.len*.1);app.v=0;ui.course();weather();prefetch().then(v=>{if(!v||C.id!==d.id)return;$('cnote').textContent=(C.note||'')+(v.n?` 建物${v.n.toLocaleString()}棟を再現。`:'')});app.st='home';heroCam();placeRider(0);
   const t0=performance.now();const w=()=>{if(terrReady()||performance.now()-t0>25000){$('ride').disabled=false;$('ride').textContent='走る'}else setTimeout(w,300)};w()}
 function applyQ(){const q=+set.q;density=[.35,.7,1][q];sun.castShadow=q>0;ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1.2,1.7][q]));LODK=[.8,1.05,1.25][q];resize()}
 function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(C){if(app.st==='home')ui.course();}}
@@ -53,7 +53,7 @@ const placeRider=dt=>pose(rider,app.s,dt,app.v,legs(dt));
 
 /* --- 走行 --- */
 let wake=null;
-async function start(){app.st='ride';legCad=0;Object.assign(app,{pw:0,cad:null,s:Math.min(8,C.len*.05),v:0,t:0,kj:0,up:0,log:[],snap:1,next:1000});app.s0=app.s;$('home').hidden=true;$('hud').hidden=false;$('demo').hidden=TR.on;placeRider(.01);resize();
+async function start(){audio();app.st='ride';legCad=0;Object.assign(app,{pw:0,cad:null,s:Math.min(8,C.len*.05),v:0,t:0,kj:0,up:0,log:[],snap:1,next:1000});app.s0=app.s;app.ann=-9;V.an.forEach(a=>a.done=0);$('home').hidden=true;$('hud').hidden=false;$('demo').hidden=TR.on;placeRider(.01);resize();
   app.best=store.get('best.'+C.id,null);$('gho').hidden=!app.best;ghost.root.visible=!!app.best;TR.sent=null;
   try{wake=await navigator.wakeLock?.request('screen')}catch(_){}
   if(!PREVIEW)try{await document.documentElement.requestFullscreen()}catch(_){}
@@ -66,6 +66,7 @@ function physics(dt){const a=at(app.s,o1),m=set.weight+set.bike,P=TR.on?(clock.n
   if(!app.log.length||app.t-app.log[app.log.length-1][0]>=1)app.log.push([+app.t.toFixed(1),+app.s.toFixed(1),P|0,app.cad==null?0:app.cad|0,+b.y.toFixed(1)]);
   if(TR.on){const f=at(app.s+app.v*.8,o2);TR.grade(f.g*100*set.diff/100)}
   if(app.s>app.next){own.gems+=5;ui.gems();toast(`${app.next/1000} km 通過　石 +5`);app.next+=1000}
+  if(app.t-(app.ann||-9)>12&&app.s>120){const a=V.an.find(a=>!a.done&&a.s>app.s+5&&a.s<app.s+110);if(a){V.an.forEach(b=>{if(b.t===a.t)b.done=1});app.ann=app.t;toast('この近く：'+a.t)}}
   if(app.s>=C.len-1)finish(true)}
 function hud(){const a=at(app.s,o1),g=a.g*100;$('nw').textContent=app.pw|0;$('nv').textContent=(app.v*3.6).toFixed(0);$('nc').textContent=app.cad==null?'–':app.cad|0;$('ng').textContent=Math.abs(g).toFixed(0)+'%';$('dn').textContent=g>.5?'上り':g<-.5?'下り':'平坦';
   $('nd').textContent=(app.s/1000).toFixed(2);$('ne').textContent=Math.round(a.y);$('nt').textContent=fmt(app.t);profile($('prof'),app.s);
@@ -144,20 +145,20 @@ function savedList(){const l=[NIHON,{...NIHON,id:'nihondaira-dn',name:'日本平
 const closeAll=()=>['shop','sets','mapv','scan'].forEach(i=>$(i).hidden=true);
 function open_(i){closeAll();$(i).hidden=false;({shop,scan,mapv:openMap}[i])?.()}
 document.querySelectorAll('.x').forEach(b=>b.onclick=closeAll);$('gemb').onclick=$('shopb').onclick=()=>open_('shop');$('scanb').onclick=()=>open_('scan');$('mapb').onclick=()=>open_('mapv');$('setb').onclick=()=>open_('sets');
-const sync=()=>{$('w').value=set.weight;$('wv').textContent=set.weight;$('df').value=set.diff;$('dfv').textContent=set.diff;$('tm').value=set.time;$('ql').value=set.q;store.set('set',set)};
-$('w').oninput=e=>{set.weight=+e.target.value;sync()};$('df').oninput=e=>{set.diff=+e.target.value;sync()};$('tm').onchange=e=>{set.time=e.target.value;setTime(set.time);sync()};$('ql').onchange=e=>{set.q=+e.target.value;sync();applyQ();[...segs.values()].forEach(killSeg)};
+const sync=()=>{$('w').value=set.weight;$('wv').textContent=set.weight;$('df').value=set.diff;$('dfv').textContent=set.diff;$('tm').value=set.time;$('wx').value=set.wx;$('sd').value=set.snd;$('ql').value=set.q;store.set('set',set)};
+$('w').oninput=e=>{set.weight=+e.target.value;sync()};$('df').oninput=e=>{set.diff=+e.target.value;sync()};$('tm').onchange=e=>{set.time=e.target.value;weather();sync()};$('wx').onchange=e=>{set.wx=e.target.value;$('wxn').textContent='';weather();sync()};$('sd').onchange=e=>{set.snd=+e.target.value;sync();if(set.snd)audio()};$('ql').onchange=e=>{set.q=+e.target.value;sync();applyQ();[...segs.values()].forEach(killSeg)};
 
 /* --- ループ --- */
 let last=0,lt=0,ht=0,slow=0,hold=false;
 function frame(dt){clock.now+=dt;TIME.value=clock.now;if(!C||app.st==='load')return;
   if(app.st==='ride'){if($('dlg').hidden)physics(dt);if(app.st==='ride'){placeRider(dt);ghostStep(dt)}if((ht+=dt)>.12){ht=0;if(app.st==='ride')hud()}}
-  camera(dt);if((lt+=dt)>.4){lt=0;lod();roadside(app.s,set.q>1?560:380)}
+  camera(dt);moodStep(dt);if((lt+=dt)>.4){lt=0;lod();roadside(app.s,set.q>1?560:380)}
   const p=app.st==='ride'?rider.root.position:cam.position;sun.target.position.copy(p);sun.position.copy(p).addScaledVector(SUN.value,180);sky.position.copy(cam.position);ren.render(scene,cam)}
 function loop(t){requestAnimationFrame(loop);const dt=Math.min(.1,(t-last)/1000);last=t;if(hold)return;frame(dt);
   if(app.st==='ride'&&!document.hidden){slow=dt>.045?slow+dt:Math.max(0,slow-dt*.5);if(slow>4&&ren.getPixelRatio()>.75){slow=0;ren.setPixelRatio(ren.getPixelRatio()*.85);resize()}}}
-(async()=>{sync();ui.gems();setTime(set.time);await initBaked();
+(async()=>{sync();ui.gems();mood();await initBaked();
   try{const r=await fetch(GSI+'dem_png/14/14493/6490.png',{signal:AbortSignal.timeout(6000)});LIVE=r.ok}catch(_){}
   if(new URLSearchParams(location.search).has('baked'))LIVE=false;
   await scanInit();if(own.f==='scan'&&!scanObj)own.f='white';applyQ();resize();
   C=null;buildRider();requestAnimationFrame(loop);await openCourse(NIHON)})().catch(e=>{console.error(e);$('cname').textContent='表示できませんでした';$('cnote').textContent='ChromeでWebGLが有効か確かめて、もう一度開いてください。'});
-if(new URLSearchParams(location.search).has('test'))window.__t={app,TR,frame,THREE,cam,scene,ren,at,lod,segs,nodes,own,set,start,finish,hold(v){hold=v},get C(){return C},setSt:s=>app.st=s};
+if(new URLSearchParams(location.search).has('test'))window.__t={app,TR,frame,THREE,cam,scene,ren,at,lod,segs,nodes,own,set,V:()=>V,mood,weather,W,vtile,blocked,start,finish,hold(v){hold=v},get C(){return C},setSt:s=>app.st=s};
