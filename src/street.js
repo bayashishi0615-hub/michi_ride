@@ -30,12 +30,6 @@ function street(M,I,k,s0,s1,r,dense){const hw=C.hw,W1=[1,1,1];
     const st=2.5;for(let s=s0;s<=s1+.01;s+=st){const q=Math.min(s,s1-.001),o=at(q),sw=sd<0?o.L:o.R,h=hw+o.r+(sw?SWW/2:.4),x=o.x-o.dz*sd*h,z=o.z+o.dx*sd*h;run.push({s:q,sw,ok:!rhNear(x,z,sw?.5:.2)})}flush();
     /* 谷側の波形ガードレール */
     let g0=null;for(let s=s0;s<=s1+.1;s+=5){const o=at(s),e=o.e,X=d=>groundY(o.x-o.dz*sd*d,o.z+o.dx*sd*d),x=o.x-o.dz*sd*(hw+e+.6),z=o.z+o.dx*sd*(hw+e+.6),on=!(V.osm&&V.osm.rail.length)&&s<s1-.1&&!rhNear(x,z,.8)&&o.y-X(hw+e+13)>2.2&&!blocked(x,z,.2);if(on&&g0===null)g0=s;if(!on&&g0!==null){const e1=Math.min(s,s1);if(e1-g0>9)guard(M,g0,e1,sd,hw+.62,r);g0=null}}}
-  /* 交差点：止まれ・停止線・横断歩道・標識 */
-  for(const m of V.mo.get(k)||[]){if(!V.osm?.stop.some(q=>Math.hypot(q.x-m.x,q.z-m.z)<16))continue;let x=m.x,z=m.z,n=0;while(nearest(x,z)[0]<hw+.9&&n++<40){x+=m.dx*.3;z+=m.dz*.3}if(n>=40)continue;const nx=-m.dz,nz=m.dx,hh=m.w/2,two=m.w>=5,c0=two?hh/2:0,cw=(two?hh:m.w)*.42;/* 路の外側を向く m.d。左側通行 */
-    const P=(a,b,h=.13)=>{const X=x+m.dx*a+nx*b,Z=z+m.dz*a+nz*b;return[X,groundY(X,Z)+h,Z]};
-    const off=two?hh*.48:0;M.quad('paint',P(.2,off-cw),P(.2,off+cw),P(.62,off+cw),P(.62,off-cw),0,0,1,1,[.93,.93,.9]);const tw=Math.min(.85,cw*.8);if(m.w>3)M.quad('tom',P(1.3,off+tw),P(1.3,off-tw),P(4.6,off-tw),P(4.6,off+tw),1,1,0,0,W1);
-    const sp=P(.8,-(hh+.45)),sq=[sp[0],sp[1]-.3,sp[2]];if(nearest(sp[0],sp[2])[0]>hw+.4&&!blocked2(sp[0],sp[2],.3)){bar(M,'steel',sq,[sp[0],sp[1]+2.75,sp[2]],.032,[.82,.83,.83]);const t=.42,a=(u,h)=>[sp[0]+nx*u+m.dx*.05,sp[1]+h,sp[2]+nz*u+m.dz*.05];M.quad('sign',a(t,1.95),a(-t,1.95),a(-t,2.79),a(t,2.79),0,0,1,1,W1);M.quad('steel',a(-t*.9,2.72),a(t*.9,2.72),a(.05,2.05),a(-.05,2.05),0,0,1,1,[.6,.61,.61])}
-  }
   /* マンホールと舗装の継ぎはぎ */
   if(dense)for(let s=s0+6+r()*12;s<s1-3;s+=22+r()*24){const o=at(s),d=(r()-.5)*hw*1.2,t=.32,q=(a,b)=>{const p=lat(o,1,d+b,.011);return[p[0]+o.dx*a,p[1]+o.g*a,p[2]+o.dz*a]};M.quad('man',q(-t,-t),q(t,-t),q(t,t),q(-t,t),0,0,1,1,W1)}
   for(let s=s0+r()*40;s<s1-9;s+=30+r()*50){const L=3+r()*6,sd=r()<.5?-1:1,a=hw*(.15+r()*.3),L0=.055+r()*.03;strip(M,'paint',s,s+L,sd,a,a+.7+r()*.8,.006,.006,3,1,[L0,L0,L0+.005])}}

@@ -97,7 +97,7 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
   <label>時間帯<select id="tm"><option value="morning">朝</option><option value="day">昼</option><option value="evening">夕方</option><option value="night">夜</option><option value="now">いまの時刻（実際の太陽の位置）</option></select></label>
   <label>天気<select id="wx"><option value="clear">晴れ</option><option value="cloud">くもり</option><option value="rain">雨</option><option value="fog">霧</option><option value="now">現地のいまの天気</option></select><span class="note" id="wxn"></span></label>
   <label>音<select id="sd"><option value="1">入</option><option value="0">切</option></select><span class="note">風、鳥、チェーン、雨などの音が出ます。</span></label>
-  <label>データにない小物<select id="es"><option value="1">雰囲気で置く</option><option value="0">置かない</option></select><span class="note">電柱、塀、駐車中の車、カーブミラーです。歩道、横断歩道、信号、店名は、地図データにある場所だけに出ます。</span></label>
+  <label>データにない小物<select id="es"><option value="1">雰囲気で置く</option><option value="0">置かない</option></select><span class="note">電柱、塀、駐車中の車、カーブミラー、脇道の「止まれ」です。歩道、横断歩道、信号、店名は、地図データにある場所だけに出ます。</span></label>
   <label>画質<select id="ql"><option value="2">きれい</option><option value="1">標準</option><option value="0">軽い</option></select></label>
   <p class="note" style="padding-top:12px">速度は体重、勾配、空気抵抗から計算しています。天気データ：<a href="https://open-meteo.com/">Open-Meteo</a></p></div></div>
 <div id="mapv" class="scr modal" hidden><div class="hd"><h2>道を選ぶ</h2><button class="ghost x">閉じる</button></div>
@@ -108,7 +108,8 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 <div id="scan" class="scr modal" hidden><div class="wrap"><div class="hd"><h2>愛車スキャン</h2><button class="ghost x">閉じる</button></div><div id="scanc"></div></div></div>
 <div id="res" class="scr modal" hidden><div class="wrap"><div class="board"><h2 id="rt"></h2><p id="rs"></p></div><div class="big" id="rb"></div><div class="row"><button class="pri go" id="rh">ホームへ</button><button class="ghost" id="rx">記録を保存（TCX）</button></div></div></div>
 <div id="dlg" hidden><div><h3 id="dt"></h3><p id="dp"></p><div class="row" id="db"></div></div></div>
-<div id="attr">地形・写真・建物：<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>（加工） 道路・店名：© OpenStreetMap contributors</div>
+<div id="attr">地形・写真・建物：<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>（加工） 建物：<a href="https://www.mlit.go.jp/plateau/">PLATEAU</a>（加工） 道路・店名：© OpenStreetMap contributors</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 <script>/*DATA*/</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
