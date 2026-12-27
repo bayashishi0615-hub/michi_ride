@@ -8,7 +8,7 @@ const FPV={value:0};
 const V3=(...a)=>new THREE.Vector3(...a);
 /* 服と肌を、縫い目までくっきり塗り分ける */
 function skinCloth(mode,J,skin='#c2906f',wr=[0,0,0]){const m=std('#fff',{roughness:.78,metalness:0}),U={j0:{value:new THREE.Color(J[0])},j1:{value:new THREE.Color(J[1])},j2:{value:new THREE.Color(J[2])},fp:FPV,wr:{value:V3(...wr)},sk:{value:new THREE.Color(skin)}};
-  m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);s.vertexShader='uniform float fp;uniform vec3 wr;attribute vec4 tp;varying vec4 vT;varying vec3 vO;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvT=tp;vO=position;'+(mode===0?'if(fp>.5)transformed.z=wr.z+(transformed.z-wr.z)*2.0;':''));
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,U);s.vertexShader='uniform float fp;uniform vec3 wr;attribute vec4 tp;varying vec4 vT;varying vec3 vO;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvT=tp;vO=position;'+(mode===0?'if(fp>.5)transformed.z+=min(0.,transformed.z-wr.z)*(1.-skinWeight.y);':''));
     const pat=[`float sp=vT.x,ar=vT.y,nk=vT.z,bk=vT.w,x=abs(vO.x);col=j0;
       if(sp>.60&&sp<.70)col=j1;if(sp>.725&&sp<.742)col=j1;if(sp>.56&&sp<.577)col=j1;
       float side=smoothstep(.098,.101,x)*step(sp,.52)*step(ar,.02);col=mix(col,j2,side*.88);
@@ -75,6 +75,21 @@ function humanGeo(P){return geo('hum'+JSON.stringify([P.saddle,P.bar,P.bb]),()=>
   const fT=blend(T,.075),fA=blend(A,.03),f=(x,y,z)=>smin(fT(x,y,z),fA(x,y,z),.045),lo=[-.36,Math.min(hip[1]-.17,hood[0]),hip[2]-.19],hi=[.36,nB[1]+.05,hood[1]+.02];
   const seg=(a,b,x,y,z)=>{const u=b[0]-a[0],v=b[1]-a[1],w=b[2]-a[2],l=u*u+v*v+w*w,t=((x-a[0])*u+(y-a[1])*v+(z-a[2])*w)/l,c=Math.max(0,Math.min(1,t));return[Math.hypot(x-a[0]-u*c,y-a[1]-v*c,z-a[2]-w*c),t*Math.sqrt(l),Math.sqrt(l)]};
   const body=solid(f,lo,hi,.0112);attr(body,'tp',4,(x,y,z)=>{const rx=[0,y-hip[1],z-hip[2]],sp=(rx[1]*d[1]+rx[2]*d[2])/LL,bk=rx[1]*nb[1]+rx[2]*nb[2]-.042*Math.sin(Math.PI*Math.min(1,Math.max(0,sp)));let ar=0;const q=arms[x<0?0:1],u=seg(q.a,q.k,x,y,z),w=seg(q.k,q.b,x,y,z);if(u[0]<.082&&Math.abs(x)>.12)ar=Math.max(0,Math.min(u[1],u[2]));if(w[0]<.062&&w[0]<=u[0]+.004)ar=u[2]+Math.max(0,w[1]);const n=seg(nA,nB,x,y,z);return[sp,ar,Math.max(0,n[1]-Math.max(0,n[0]-.066)*1.5),bk]});
+  // Two influences per vertex. Follow the torso through the shoulder and
+  // progressively join the bicycle at the wrist. Use the posed arm length
+  // rather than an absolute height so custom handlebar positions work too.
+  const tp=body.attributes.tp,indices=new Uint16Array(tp.count*4);
+  for(let i=0;i<tp.count;i++)indices[4*i+1]=1;
+  body.setAttribute('skinIndex',new THREE.BufferAttribute(indices,4));
+  attr(body,'skinWeight',4,(x,y,z,i)=>{
+    const arm=tp.getY(i);
+    if(!arm)return [1,0,0,0];
+    const {a,k,b}=arms[x<0?0:1];
+    const len=Math.hypot(a[0]-k[0],a[1]-k[1],a[2]-k[2])+Math.hypot(b[0]-k[0],b[1]-k[1],b[2]-k[2]);
+    const t=Math.min(1,Math.max(0,(arm-.12)/(len-.18)));
+    const grip=t*t*(3-2*t);
+    return [1-grip,grip,0,0];
+  });
   /* 頭 */const he=blend([ell([0,.022,-.014],[.0745,.097,.094]),ell([0,-.03,.03],[.057,.078,.06]),cone([-.03,-.075,.02],[0,-.094,.058],.024,.019),cone([.03,-.075,.02],[0,-.094,.058],.024,.019),cone([-.032,.02,.076],[.032,.02,.076],.0125,.0125),cone([-.036,-.02,.058],[-.046,-.018,.03],.019,.02),cone([.036,-.02,.058],[.046,-.018,.03],.019,.02)],.028),
     no=blend([cone([0,.012,.088],[0,-.026,.109],.0065,.0095),cone([-.009,-.032,.098],[.009,-.032,.098],.0072,.0072)],.012),lipf=cone([-.017,-.058,.083],[.017,-.058,.083],.0062,.0062),ear=(x,y,z)=>ell([.076,-.008,-.006],[.0105,.031,.019])(Math.abs(x),y,z),H=(x,y,z)=>smin(smin(smin(he(x,y,z),no(x,y,z),.014),ear(x,y,z),.01),lipf(x,y,z),.008);
   const head=solid(H,[-.1,-.13,-.12],[.1,.135,.13],.0056);attr(head,'color',3,(x,y,z)=>{const hair=(y>.0+Math.max(0,z)*1.2&&z<.05)||(z<-.045&&y>-.055);const e=ear(x,y,z)<.004;if(hair&&!e)return[.028,.022,.02];const lip=lipf(x,y,z)<.0035;const bd=z>.0&&y<-.06&&!lip?.9:1;return lip?[.47,.2,.145]:[.55*bd,.275*bd,.17*bd]});
@@ -96,6 +111,7 @@ function disposeRider(old){
   const keep=new Set(Object.values(SM)), materials=new Set(),geometry=new Set(),textures=new Set();
   old.root.traverse(o=>{
     if(o.geometry)geometry.add(o.geometry);
+    if(o.isSkinnedMesh)o.skeleton.dispose();
     if(o.material&&!keep.has(o.material))materials.add(o.material);
   });
   for(const m of materials){if(m.map)textures.add(m.map);m.dispose()}
@@ -119,7 +135,7 @@ function disposeRider(old){
   old.root.clear();
 }
 function makeRider({jersey='white',frame='white',scan=null,ghost=false}){
-  const root=new THREE.Group,bike=new THREE.Group,body=new THREE.Group,P={...BASE,...(scan?.pts||{})},J=JERSEY[jersey]||JERSEY.white;root.add(bike,body);
+  const root=new THREE.Group,bike=new THREE.Bone,body=new THREE.Group,P={...BASE,...(scan?.pts||{})},J=JERSEY[jersey]||JERSEY.white;root.add(bike,body);
   const mk=(g,m,to=bike,sh=1)=>{const q=new THREE.Mesh(g,m);q.castShadow=!!sh&&!ghost;to.add(q);return q},V=(k,x=0)=>[x,P[k][1],P[k][0]];
   let fm,proj=null;if(scan?.img){const t=new THREE.Texture(scan.img);t.colorSpace=THREE.SRGBColorSpace;t.flipY=false;t.anisotropy=aniso;t.needsUpdate=true;fm=new THREE.MeshPhysicalMaterial({color:'#fff',map:t,roughness:.42,clearcoat:.8,clearcoatRoughness:.12});proj=(z,y)=>{const m=scan.m;return[(m[0]+z*m[2]+y*m[4])/scan.w,(m[1]+z*m[3]+y*m[5])/scan.h]}}else fm=new THREE.MeshPhysicalMaterial({color:FRAME[frame]||FRAME.white,roughness:.38,metalness:.15,clearcoat:1,clearcoatRoughness:.06});
   mk(geo('fr'+(proj?scan.src.length+JSON.stringify(P):'0'),()=>frameGeo(P,proj)),fm);const Q=bikeParts(P);
@@ -129,7 +145,17 @@ function makeRider({jersey='white',frame='white',scan=null,ghost=false}){
   const cr=new THREE.Group;cr.position.set(...V('bb'));bike.add(cr);mk(Q.crank,SM.dark,cr);mk(Q.arms,SM.carb,cr);const ped=[-1,1].map(s=>{const m=mk(Q.pedal,SM.blk,cr);m.position.set(.122*s,s*.17,0);return m});
   const st=V('seat'),sd=V('saddle'),rl=mk(new THREE.CapsuleGeometry(.0105,.034,3,10),SM.red,bike,0);rl.position.set(0,mix(st[1],sd[1],.45),mix(st[2],sd[2],.45)-.022);const fl=mk(new THREE.CylinderGeometry(.013,.013,.05,14).rotateX(Math.PI/2),SM.blk);fl.position.set(0,P.bar[1]-.045,P.htop[0]+.115);const fw=mk(new THREE.CircleGeometry(.0112,16),SM.wht,bike,0);fw.position.set(0,P.bar[1]-.045,P.htop[0]+.1405);
   /* 体 */const Hm=humanGeo(P),{hip,hd,lg}=Hm,mt=skinCloth(0,J,undefined,[0,P.bar[1]+.06,P.bar[0]-.05]),mth=skinCloth(1,J),mc=skinCloth(2,J),vsk=std('#fff',{vertexColors:true,roughness:.5}),hel=std(J[0],{vertexColors:true,roughness:.22}),sho=SM.shoeV||(SM.shoeV=std('#f6f7f7',{vertexColors:true,roughness:.28}));
-  const up=new THREE.Group;body.add(up);mk(Hm.body,mt,up);const hg=new THREE.Group;hg.position.set(...hd);hg.rotation.x=.1;up.add(hg);mk(Hm.head,vsk,hg);mk(Hm.helm,hel,hg);mk(Hm.strap,SM.glove,hg);mk(Hm.lens,SM.lens,hg);mk(Hm.temple,SM.glove,hg);for(const h of Hm.hands)mk(h,SM.glove,body);
+  // Gloves and hoods share a rigid transform. Only the elbows and upper
+  // arms flex as the torso counterbalances the rocking frame on a climb.
+  const up=new THREE.Bone;
+  body.add(up);
+  const torso=new THREE.SkinnedMesh(Hm.body,mt);
+  root.add(torso);
+  torso.bind(new THREE.Skeleton([up,bike]));
+  torso.castShadow=!ghost;
+  const hg=new THREE.Group;
+  hg.visible=ghost||!FPV.value;
+  hg.position.set(...hd);hg.rotation.x=.1;up.add(hg);mk(Hm.head,vsk,hg);mk(Hm.helm,hel,hg);mk(Hm.strap,SM.glove,hg);mk(Hm.lens,SM.lens,hg);mk(Hm.temple,SM.glove,hg);for(const h of Hm.hands)mk(h,SM.glove,bike);
   const A=V3(),Bv=V3(),K=V3(),D=V3(),Pp=V3(),Xx=V3(),Yy=V3(),Zz=V3(),F=V3(0,.15,1),mm=new THREE.Matrix4;
   const legs=[1,-1].map(s=>{const l={s,th:mk(Hm.thigh,mth,body),ca:mk(Hm.calf,mc,body),sh:mk(Hm.shoe,sho,body)};mk(Hm.boa,SM.dark,l.sh);for(const m of[l.th,l.ca,l.sh])m.matrixAutoUpdate=false;return l});
   const place=(m,o,to,fw)=>{Yy.copy(to).sub(o).normalize();Zz.copy(fw).addScaledVector(Yy,-fw.dot(Yy)).normalize();Xx.crossVectors(Yy,Zz);mm.makeBasis(Xx,Yy,Zz).setPosition(o);m.matrix.copy(mm);m.matrixWorldNeedsUpdate=true};

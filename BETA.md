@@ -1,4 +1,4 @@
-# みちライド　無料β 4　公開と確認の手順
+# みちライド　無料β 4.1　公開と確認の手順
 
 [無料β 3](https://github.com/bayashishi0615-hub/michi_ride/tree/d6e966ff6db1635c5e4171cc56a6b3c5c351f3f9) から地図起動と保存形式を引き継ぎ、反対車線のゴール補正と道路の描画を更新しました。起動時に地図だけを表示し、サービスへの送信内容はこれまでどおり「案内」で確認できます。
 
@@ -28,10 +28,18 @@ py -3 -m http.server 8080 --bind 127.0.0.1
 1. [リポジトリ](https://github.com/bayashishi0615-hub/michi_ride) の main の最新コミットを確認し、手元の作業と統合します。更新前のコミット番号を控えます。
 2. `python src/build.py` で index.html を再生成し、以下のテストを実行します。ソース、配布用 index.html、テスト、案内の差分を確認します。.nojekyll は残します。
 3. 変更をコミットし、main を更新します。テスト用ブランチを使用した場合はレビュー後に main にマージします。
-4. Settings → Pages の公開元と Actions の結果を確認します。[公開ページ](https://bayashishi0615-hub.github.io/michi_ride/) と[軽量版](https://bayashishi0615-hub.github.io/michi_ride/?light=1) で「β 4」と「スタート地点をタップ」を確認します。
+4. Settings → Pages の公開元と Actions の結果を確認します。[公開ページ](https://bayashishi0615-hub.github.io/michi_ride/) と[軽量版](https://bayashishi0615-hub.github.io/michi_ride/?light=1) で「β 4.1」と「スタート地点をタップ」を確認します。
 5. 旧表示が残る場合は PC で Ctrl+F5 を試します。走行履歴まで消えるので、バックアップ前にサイトデータを消さないでください。重大な不具合があれば変更を revert し、新旧のバックアップを分けて保管します。
 
 ## 4　今回の検証
+
+### 一人称視点の修正（β 4.1）
+
+- ハンドルとグローブが一緒に動くようにし、肩から手首にかけて車体の傾きに滑らかに追従させました。縦長のスマホでは画角を調整し、走行中に左右の手が入る余裕を確保しました。
+- `tests/grip.cjs` で平地、上り、下り、旋回中の手袋と手首の位置をハンドル基準で確認します。標準車、ゴースト、ハンドル位置を変更した愛車モデルが対象です。
+- Chromium のソフトウェア描画で、標高付き GPX の約10％の上りを使い、左右への最大振れ、惰性走行、視点切替、縦横画面、模擬スキャン後の再生成を確認しました。手首のずれは3Dモデルの座標で判定しています。
+
+### ゴールと道路の検証（β 4）
 
 - 新宿駅前の甲州街道で取得した経路と地理院の地図・標高を使い、Chromium で反対車線をタップする操作を再現しました。「大きな道」は790 mから252 m、「自転車向き」は701 mから274 mになりました。「大きな道」は体験走行で完走と保存まで確認しました。経路サービスの応答を記録して再生した結果です。遠景の一部は代替画像で、外部の沿道情報と詳細な建物モデルは未取得です。
 - 国道362号付近の別の2経路では、交差道路に向かう経路を短縮しないことを確認しました。すべての道路の車線、中央分離帯や交差点を正確に判別できる保証はありません。
@@ -76,6 +84,7 @@ py -3 -m pip install Pillow playwright
 py -3 -m playwright install chromium
 py -3 src/build.py
 py -3 tests/physics.py
+node tests/grip.cjs
 node tests/trainer.cjs
 node tests/roads.cjs
 node tests/bridges.cjs

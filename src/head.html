@@ -31,10 +31,11 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 #hprof{width:100%;height:58px;display:block}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.row>*{flex:1 1 auto;white-space:nowrap}.go{font-size:19px;min-height:54px}
 .navs{display:flex;background:var(--b);color:#fff}.navs button{flex:1 1 auto;border-radius:0;font-size:14.5px;white-space:nowrap;min-height:50px;padding:0 4px}.navs button+button{border-left:1px solid #ffffff40}
+@media(orientation:portrait) and (max-height:760px){#hud.fp #prof{height:28px}}
 @media(orientation:landscape) and (max-height:520px){#sheet{width:min(56%,440px)}#cnote{display:none}#hprof{height:36px}.navs button{min-height:44px}.facts{margin-top:4px}}
 </style>
 <div id="home" class="scr" hidden>
-  <div class="top"><h1 class="board">みちライド<small>β 4</small></h1><button class="sec" id="about" aria-label="使い方と利用規約">案内</button><button class="gem" id="gemb" aria-label="ライドポイント"><i></i><span class="gems">0</span></button><button class="sec" id="setb">設定</button></div>
+  <div class="top"><h1 class="board">みちライド<small>β 4.1</small></h1><button class="sec" id="about" aria-label="使い方と利用規約">案内</button><button class="gem" id="gemb" aria-label="ライドポイント"><i></i><span class="gems">0</span></button><button class="sec" id="setb">設定</button></div>
   <div id="sheet"><canvas id="hprof"></canvas><div class="in">
     <button id="mapSwitch" title="外部地図の設定">地図設定</button><h2 id="cname">読み込み中</h2><p id="cnote"></p>
     <div class="facts"><div><span id="fd">–</span><small>距離</small></div><div><span id="fu">–</span><small>獲得標高</small></div><div><span id="fg">–</span><small>平均勾配</small></div></div>
@@ -56,6 +57,7 @@ input{font:inherit}h1,h2,p{margin:0}[hidden]{display:none!important}
 .ctl button{padding:0 11px}.ln{align-items:baseline}#eta{font:700 14px 'Zen Kaku Gothic New',sans-serif}
 #msg{position:absolute;left:50%;top:30%;transform:translateX(-50%);padding:10px 22px;font-weight:900;font-size:20px;text-align:center;opacity:0;transition:opacity .4s;width:max-content;max-width:88vw}
 #gho{position:absolute;right:14px;top:calc(max(12px,env(safe-area-inset-top)) + 176px);background:#fff;border-radius:8px;padding:3px 10px;font:700 18px var(--num)}#gho small{font:700 13px 'Zen Kaku Gothic New',sans-serif}
+@media(orientation:portrait) and (max-height:760px){#hud.fp #prof{height:28px}}
 @media(orientation:landscape) and (max-height:520px){.nums .p{font-size:50px}.nums{font-size:25px}#prof{height:38px}#dia b{font-size:22px}#dia{width:66px;height:66px;top:calc(max(12px,env(safe-area-inset-top)) + 64px)}.strip{display:grid;grid-template-columns:1fr;padding:5px 12px}#demo{margin-top:0}#demo input{height:26px}#hud.fp #prof{display:none}#hud.fp .strip{left:auto;right:14px;width:min(46%,430px);padding:3px 12px}#mini{width:74px;height:74px;top:calc(max(12px,env(safe-area-inset-top)) + 100px)}#gho{right:120px;top:calc(max(12px,env(safe-area-inset-top)) + 72px)}}
 </style>
 <div id="hud" class="scr" hidden>

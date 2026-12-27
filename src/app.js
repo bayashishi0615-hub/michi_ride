@@ -128,6 +128,11 @@ function heroCam(){
   ct.set(b.x,b.y,b.z);cam.position.copy(cp);cam.lookAt(ct)
 }
 function camera(dt){
+  const fp=app.cam===1&&app.st!=='home'&&app.st!=='done';
+  if(FPV.value!==+fp){
+    FPV.value=+fp;fpY=0;rider.head(!fp);
+    $('hud').classList.toggle('fp',fp);cam.near=fp?.09:.5;cam.updateProjectionMatrix();
+  }
   if(app.st==='home'||app.st==='done'){hero+=dt;const port=cam.aspect<1;cam.fov=50;cam.updateProjectionMatrix();cam.position.set(cp.x+Math.sin(hero*.05)*60,cp.y+Math.sin(hero*.07)*8,cp.z);cam.lookAt(ct);
     if(C.bridges.some(span=>span.s0<240)){
       if(!port)cam.rotateOnWorldAxis(UP,Math.atan(.36*Math.min(.58,460/innerWidth)*cam.aspect));
@@ -135,11 +140,12 @@ function camera(dt){
     }else cam.rotateX(port?-.09:-.03);
     return;
   }
-  const f=app.cam===1?(cam.aspect<1?80:72):cam.aspect<1?70:58;if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}
+  // On tall screens leave horizontal room for both hoods during peak sway.
+  const f=fp?(cam.aspect<1?Math.min(94,Math.max(80,Math.atan(.446/cam.aspect)*360/Math.PI)):72):cam.aspect<1?70:58;
+  if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}
   const p=rider.root.position,a=at(app.s-3,o2),b=at(app.s+9,o3);const la=rideSide(a),lb=rideSide(b);
   let dx=b.x-b.dz*lb-a.x+a.dz*la,dz=b.z+b.dx*lb-a.z-a.dx*la,l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
-  const fp=app.cam===1;if(FPV.value!==+fp){FPV.value=+fp;rider.head(!fp);$('hud').classList.toggle('fp',fp);cam.near=fp?.09:.5;cam.updateProjectionMatrix()}
-  if(fp){/* 頭の位置から。ハンドルと手が下に見える */rider.root.updateMatrixWorld(true);const e=rider.eye;fv.set(e[0],e[1],e[2]);rider.root.localToWorld(fv);cam.position.copy(fv);const c=at(app.s+14,o3),yw=rider.root.rotation.y,side=rideSide(c),cy=C.len-app.s<2?yw:Math.atan2(c.x-c.dz*side-fv.x,c.z+c.dx*side-fv.z);let dy=((cy-yw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;fpY+=(Math.max(-.5,Math.min(.5,dy))-fpY)*Math.min(1,dt*3);const ya=yw+fpY*.75,pt=Math.atan(o1.g||0)*.8-(cam.aspect<1?.33:.36);cam.rotation.order='YXZ';cam.rotation.set(pt,ya+Math.PI,rider.root.rotation.z*-.5);return}
+  if(fp){/* 頭の位置から。ハンドルと手が下に見える */rider.root.updateMatrixWorld(true);const e=rider.eye;fv.set(e[0],e[1],e[2]);rider.root.localToWorld(fv);cam.position.copy(fv);const c=at(app.s+14,o3),yw=rider.root.rotation.y,side=rideSide(c),cy=C.len-app.s<2?yw:Math.atan2(c.x-c.dz*side-fv.x,c.z+c.dx*side-fv.z);let dy=((cy-yw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;fpY+=(Math.max(-.5,Math.min(.5,dy))-fpY)*Math.min(1,dt*3);const ya=yw+fpY*.75,pt=Math.atan(o1.g||0)*.8-(cam.aspect<1?.41:.36);cam.rotation.order='YXZ';cam.rotation.set(pt,ya+Math.PI,rider.root.rotation.z*-.5);return}
   if(app.cam===3){const k=app.snap?1:1-Math.exp(-dt*7);app.snap=0;const w=cam.aspect<1?4.1:3.3,tx=p.x-dz*w+dx*.5,tz=p.z+dx*w+dz*.5,ty=Math.max(p.y+1.15,groundY(tx,tz)+.7);cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*.2,p.y+(cam.aspect<1?.6:.45),p.z+dz*.2);return}
   // Ease up and out on long spans so the banks and the water are visible
   // from the normal chase camera, including portrait phones.
