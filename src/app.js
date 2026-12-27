@@ -81,7 +81,7 @@ async function loadReal(){
   // centerline, and never let an old route finish updating a new one.
   const current=()=>C===course&&V===v&&mapAllowed();
   const tags=osmFetch().catch(()=>null);
-  await Promise.race([prefetch(),wait(11000)]);
+  await Promise.race([Promise.all([prefetch(),routeHydro()]),wait(11000)]);
   if(!current())return;
   fitRoad();v.ready=1;
   const apply=data=>{
@@ -94,6 +94,7 @@ async function loadReal(){
   const data=await Promise.race([tags,wait(5500)]);
   if(!current())return;
   apply(data);
+  fitBridges();
   const roads=[];
   let k=0;
   for(const tile of v.q){
@@ -112,7 +113,7 @@ async function loadReal(){
   });
   bootView.step(78,'地形を準備しています。');
 }
-function noteReal(){const v=V,a=[];if(betaOnline()&&!LIVE)a.push('外部地図に未接続');if(v.n&&LIVE)a.push(`建物${v.n.toLocaleString()}棟`);if(v.edge)a.push(`道路縁を${Math.round(v.edge*100)}%の地点で照合`);if(v.pn+v.p2)a.push(`PLATEAU${(v.p2?`立体${v.p2.toLocaleString()}棟・`:'')+`高さ${v.pn.toLocaleString()}棟`}`);if(v.osmN)a.push(`道路・店・信号など${v.osmN}件`);$('cnote').textContent=(C.note||'')+(a.length?` 実データ：${a.join('、')}。`:'')}
+function noteReal(){const v=V,a=[];if(betaOnline()&&!LIVE)a.push('外部地図に未接続');if(C.bridges?.length)a.push(`橋・高架${C.bridges.length}区間（${C.trackHeights?'GPX標高':'高さは推定'}）`);if(v.n&&LIVE)a.push(`建物${v.n.toLocaleString()}棟`);if(v.edge)a.push(`道路縁を${Math.round(v.edge*100)}%の地点で照合`);if(v.pn+v.p2)a.push(`PLATEAU${(v.p2?`立体${v.p2.toLocaleString()}棟・`:'')+`高さ${v.pn.toLocaleString()}棟`}`);if(v.osmN)a.push(`道路・店・信号など${v.osmN}件`);$('cnote').textContent=(C.note||'')+(a.length?` 実データ：${a.join('、')}。`:'')}
 function applyQ(){const q=+set.q;density=[.35,.7,1][q];sun.castShadow=q>0;ren.setPixelRatio(Math.min(devicePixelRatio,[.8,1.2,1.7][q]));LODK=[.8,1.05,1.25][q];resize()}
 function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(C){if(app.st==='home'){ui.course();noteReal()};}}
 addEventListener('resize',resize);
@@ -122,18 +123,35 @@ const cp=new THREE.Vector3,ct=new THREE.Vector3,o1={},o2={},o3={};let hero=0;
 function heroCam(){
   hero=0;
   const a=at(C.len*.02),b=at(Math.min(C.len,220));
-  cp.set(a.x-a.dx*60-a.dz*40,a.y+45,a.z-a.dz*60+a.dx*40);
+  const sideOffset=C.bridges.some(span=>span.s0<240)?(cam.aspect<1?-18:-40):40;
+  cp.set(a.x-a.dx*60-a.dz*sideOffset,a.y+45,a.z-a.dz*60+a.dx*sideOffset);
   ct.set(b.x,b.y,b.z);cam.position.copy(cp);cam.lookAt(ct)
 }
 function camera(dt){
-  if(app.st==='home'||app.st==='done'){hero+=dt;const port=cam.aspect<1;cam.fov=50;cam.updateProjectionMatrix();cam.position.set(cp.x+Math.sin(hero*.05)*60,cp.y+Math.sin(hero*.07)*8,cp.z);cam.lookAt(ct);if(port)cam.rotateX(-.09);else cam.rotateX(-.03);return}
+  if(app.st==='home'||app.st==='done'){hero+=dt;const port=cam.aspect<1;cam.fov=50;cam.updateProjectionMatrix();cam.position.set(cp.x+Math.sin(hero*.05)*60,cp.y+Math.sin(hero*.07)*8,cp.z);cam.lookAt(ct);
+    if(C.bridges.some(span=>span.s0<240)){
+      if(!port)cam.rotateOnWorldAxis(UP,Math.atan(.36*Math.min(.58,460/innerWidth)*cam.aspect));
+      cam.rotateX(port?-.135:-.09);
+    }else cam.rotateX(port?-.09:-.03);
+    return;
+  }
   const f=app.cam===1?(cam.aspect<1?80:72):cam.aspect<1?70:58;if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}
   const p=rider.root.position,a=at(app.s-3,o2),b=at(app.s+9,o3);let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
   const fp=app.cam===1;if(FPV.value!==+fp){FPV.value=+fp;rider.head(!fp);$('hud').classList.toggle('fp',fp);cam.near=fp?.09:.5;cam.updateProjectionMatrix()}
   if(fp){/* 頭の位置から。ハンドルと手が下に見える */rider.root.updateMatrixWorld(true);const e=rider.eye;fv.set(e[0],e[1],e[2]);rider.root.localToWorld(fv);cam.position.copy(fv);const c=at(app.s+14,o3),yw=rider.root.rotation.y,cy=Math.atan2(c.x-fv.x,c.z-fv.z);let dy=((cy-yw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;fpY+=(Math.max(-.5,Math.min(.5,dy))-fpY)*Math.min(1,dt*3);const ya=yw+fpY*.75,pt=Math.atan(o1.g||0)*.8-(cam.aspect<1?.33:.36);cam.rotation.order='YXZ';cam.rotation.set(pt,ya+Math.PI,rider.root.rotation.z*-.5);return}
   if(app.cam===3){const k=app.snap?1:1-Math.exp(-dt*7);app.snap=0;const w=cam.aspect<1?4.1:3.3,tx=p.x-dz*w+dx*.5,tz=p.z+dx*w+dz*.5,ty=Math.max(p.y+1.15,groundY(tx,tz)+.7);cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*.2,p.y+(cam.aspect<1?.6:.45),p.z+dz*.2);return}
-  const D=app.cam===2?16:cam.aspect<1?5.6:4.6,H=app.cam===2?8:2.15,tx=p.x-dx*D-dz*.55,tz=p.z-dz*D+dx*.55,back=at(app.s-D,o2);const ty=Math.max(back.y+H*.8,p.y+H,groundY(tx,tz)+.9);
-  const k=app.snap?1:1-Math.exp(-dt*5);app.snap=0;cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*7,p.y+(app.cam===2?0:cam.aspect>1.3?.35:1.25)+(b.y-p.y)*.45,p.z+dz*7)}
+  // Ease up and out on long spans so the banks and the water are visible
+  // from the normal chase camera, including portrait phones.
+  let view=0;
+  if(app.cam===0)for(const span of C.bridges){
+    const edge=Math.min(app.s-span.s0,span.s1-app.s);
+    if(edge> -24)view=Math.max(view,smooth(-24,20,edge)*smooth(10,80,span.s1-span.s0));
+  }
+  const D=app.cam===2?16:(cam.aspect<1?5.6:4.6)+view*3.4,H=app.cam===2?8:2.15+view*(3+.32*(C.hw+a.r)),
+        lateral=.55-view*2.5,tx=p.x-dx*D-dz*lateral,tz=p.z-dz*D+dx*lateral,back=at(app.s-D,o2);const ty=Math.max(back.y+H*.8,p.y+H,groundY(tx,tz)+.9);
+  const k=app.snap?1:1-Math.exp(-dt*5);app.snap=0;cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*7,p.y+(app.cam===2?0:cam.aspect>1.3?.35:1.25)+(b.y-p.y)*.45,p.z+dz*7);
+  if(view)cam.rotateX(-view*(cam.aspect>1?(innerHeight<450 ? .11 : .082):.052));
+}
 let lean=0,yaw=null,fpY=0;const fv=new THREE.Vector3;
 function pose(r,s,dt,v,cad){const a=at(s,o1),b=at(s+6,o2);const offset=-Math.min(1.1,(C.hw+a.r)*.48),lx=-a.dz*offset,lz=a.dx*offset;r.root.position.set(a.x+lx,a.y+.005,a.z+lz);r.root.rotation.order='YXZ';let ty=Math.atan2(a.dx,a.dz),yr=0;if(r===rider){if(yaw===null||app.snap||dt===0)yaw=ty;const df=((ty-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,st=df*(1-Math.exp(-dt*9));yaw+=st;yr=dt>0?st/dt:0;ty=yaw}r.root.rotation.y=ty;r.root.rotation.x=-Math.atan(a.g);
   if(r===rider){const L=Math.max(-.36,Math.min(.36,Math.atan(-yr*v/9.8)));lean+=(L-lean)*Math.min(1,dt*2.6)}r.step(dt,v,cad,a.g,r===rider?lean:0);return a}

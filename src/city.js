@@ -17,9 +17,18 @@ function addB(p,code,k){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,ar=0;p.forEach((a,i)=>
   const B={p,ar,code,x:(x0+x1)/2,z:(z0+z1)/2,x0,x1,z0,z1};for(let i=Math.floor(x0/30);i<=Math.floor(x1/30);i++)for(let j=Math.floor(z0/30);j<=Math.floor(z1/30);j++)put2(V.bh,i+','+j,B);put2(V.bs,k,B);V.n++;return true}
 // 図式の線幅 vt_width を道路の実幅（m）として扱わない。
 const WD=s=>{s=String(s??'');return/19\.5m以上/.test(s)?20:/13m/.test(s)&&/19/.test(s)?14:/5\.5m.*13m/.test(s)?6.6:/3m.*5\.5m/.test(s)?4:/3m未満/.test(s)?2.6:3.6};
+async function vectorTile(key){
+  const r=await pool(()=>mapRequest(GSI+'optimal_bvmap-v1/'+key+'.pbf'));
+  if(r.status===404)return null;
+  if(!r.ok)throw Error('vector tile');
+  let a=await r.arrayBuffer();
+  if(a.byteLength<2)return null;
+  const h=new Uint8Array(a,0,2);
+  if(h[0]===31&&h[1]===139)a=await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return mvt(a);
+}
 function vtile(x,y){if(!mapAllowed())return Promise.resolve();const k=x+'/'+y;if(!V.t.has(k)){const v=V;v.t.set(k,(async()=>{if(!mapAllowed())return v.bad++;
-    try{const r=await pool(()=>mapRequest(GSI+`optimal_bvmap-v1/16/${x}/${y}.pbf`));if(r.status===404)return v.ok++;if(!r.ok)throw 0;let a=await r.arrayBuffer();const h=new Uint8Array(a,0,2);if(h[0]===31&&h[1]===139)a=await new Response(new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-      const T=mvt(a);let bn=0;if(V!==v)return;const n=65536,W=q=>[((x+q[0])/n-O.u)*O.k,((y+q[1])/n-O.v)*O.k];
+    try{const T=await vectorTile('16/'+k);if(!T)return v.ok++;let bn=0;if(V!==v)return;hydroTile(16,x,y,T);const n=65536,W=q=>[((x+q[0])/n-O.u)*O.k,((y+q[1])/n-O.v)*O.k];
       const Q={b:[],r:[]};for(const f of T.BldA||[])for(const g of f.r){if(++bn%150===0){await brk();if(V!==v)return}const m=g.reduce((s,q)=>[s[0]+q[0]/g.length,s[1]+q[1]/g.length],[0,0]);if(g.length<3||m[0]<0||m[1]<0||m[0]>=1||m[1]>=1)continue;let A=0;g.forEach((q,i)=>{const w=g[(i+1)%g.length];A+=q[0]*w[1]-w[0]*q[1]});if(A<0)continue;
         const p=g.map(W).filter((q,i,l)=>{const w=l[(i+1)%l.length];return Math.hypot(q[0]-w[0],q[1]-w[1])>.15});if(p.length>2)Q.b.push({p,c:W(m),k:+f.a.vt_code||3101})}
       for(const f of T.RdCL||[]){if(/トンネル/.test(f.a.vt_state||'')||[2704,2714,2724,2734].includes(+f.a.vt_code))continue;const w=WD(f.a.vt_rnkwidth);for(const g of f.r)if(g.length>1)Q.r.push({p:g.map(W),w})}
@@ -32,7 +41,7 @@ function useTile(t){for(const b of t.b)if(farIdx(...b.c)[0]<(b.k>3101?340:270))a
 const vNear=(x,z,rad)=>{const n=65536,f=(a,b)=>[Math.floor((a/O.k+O.u)*n),Math.floor((b/O.k+O.v)*n)],[a,b]=f(x-rad,z-rad),[c,d]=f(x+rad,z+rad),l=[];for(let i=a;i<=c;i++)for(let j=b;j<=d;j++)l.push(vtile(i,j));return Promise.all(l)};
 const inPoly=(p,x,z)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++)if(p[i][1]>z!==p[j][1]>z&&x<(p[j][0]-p[i][0])*(z-p[i][1])/(p[j][1]-p[i][1])+p[i][0])c=!c;return c};
 const segD=(a,b,x,z)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(a[0]+dx*t-x,a[1]+dz*t-z)};
-function blocked(x,z,m){if(inLM(x,z,m))return true;for(const B of V.bh.get(CK(x,z))||[]){if(x<B.x0-m||x>B.x1+m||z<B.z0-m||z>B.z1+m)continue;if(inPoly(B.p,x,z))return true;for(let i=0;i<B.p.length;i++)if(segD(B.p[i],B.p[(i+1)%B.p.length],x,z)<m)return true}
+function blocked(x,z,m){if(inLM(x,z,m)||waterAt(x,z))return true;for(const B of V.bh.get(CK(x,z))||[]){if(x<B.x0-m||x>B.x1+m||z<B.z0-m||z>B.z1+m)continue;if(inPoly(B.p,x,z))return true;for(let i=0;i<B.p.length;i++)if(segD(B.p[i],B.p[(i+1)%B.p.length],x,z)<m)return true}
   const i=Math.floor(x/30),j=Math.floor(z/30);for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)for(const r of V.rh.get((i+a)+','+(j+b))||[])if((r[0]-x)**2+(r[1]-z)**2<(r[2]+m+.4)**2)return true;return false}
 const builtNear=(x,z,R)=>{const i=Math.floor(x/30),j=Math.floor(z/30),n=Math.ceil(R/30);let c=0;for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++)for(const B of V.bh.get((i+a)+','+(j+b))||[])if(Math.hypot(B.x-x,B.z-z)<R)c++;return c};
 
@@ -119,11 +128,11 @@ function board(lines,bg='#0b4da2',fg='#fff',w=512,h=256){const k=JSON.stringify(
   const c=cv(Math.ceil(w*ratio),Math.ceil(h*ratio)),g=c.getContext('2d');
   g.scale(ratio,ratio);
   g.fillStyle=bg;g.fillRect(0,0,w,h);g.strokeStyle=fg;g.lineWidth=8;g.strokeRect(12,12,w-24,h-24);g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';lines.forEach((t,i)=>{let f=h/(lines.length+.7)*.72;g.font=`900 ${f}px 'Zen Kaku Gothic New',sans-serif`;const m=g.measureText(t).width;if(m>w-60)g.font=`900 ${f*(w-60)/m}px 'Zen Kaku Gothic New',sans-serif`;g.fillText(t,w/2,h*(i+.5+.12)/(lines.length+.24))});const map=tex(c),m=new THREE.MeshLambertMaterial({map,emissive:0xffffff,emissiveMap:map,emissiveIntensity:NIGHT.value*.55});signC.set(k,m);return m}
-const poleAt=i=>{const s=i*32+9;if(!set.est||s>C.len-4)return null;const o=at(s),d=C.hw+.75+o.e,x=o.x+o.dz*d,z=o.z-o.dx*d;if(nearest(x,z)[0]<C.hw+.45||blocked(x,z,.3)||builtNear(o.x,o.z,55)<2)return null;return{x,z,y:groundY(x,z),dx:o.dx,dz:o.dz,s}};
+const poleAt=i=>{const s=i*32+9;if(!set.est||s>C.len-4)return null;const o=at(s);if(o.bridge)return null;const d=C.hw+.75+o.e,x=o.x+o.dz*d,z=o.z-o.dx*d;if(nearest(x,z)[0]<C.hw+.45||blocked(x,z,.3)||builtNear(o.x,o.z,55)<2)return null;return{x,z,y:groundY(x,z),dx:o.dx,dz:o.dz,s}};
 const SHIZ=()=>{const[a,b]=toLL(C.x[0],C.z[0]);return a>34.5&&a<35.7&&b>137.4&&b<139.2};
 async function city(S,k,s0,s1,r,g,urban,alive){const hw=C.hw,M=new Mesher,I={car:[],vend:[],mirror:[],lamp:[],bulb:[],pool:[],pole:[],tea:[],fruit:[]};
   /* 実データが無い区間は、写真の屋根色から家を推定 */
-  if(V.bad&&!V.bs.get(k)&&urban>.3)for(let s=s0+6;s<s1;s+=12.5)for(const sd of[-1,1])for(const row of[0,1,2,3]){const o=at(s+r()*3),d=hw+o.e+7.5+row*13+r()*2,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+6.5||blocked(x,z,5.5))continue;const p=photoRGB(x,z);if(Math.max(...p)-Math.min(...p)>38||(p[1]>p[2]*1.12&&p[1]>p[0]))continue;const a=3.6+r()*1.8,b=3.4+r()*1.2,X=o.dx,Z=o.dz;addB([[-a,-b],[a,-b],[a,b],[-a,b]].map(([u,v])=>[x+u*X-v*Z,z+u*Z+v*X]),3101,k)}
+  if(V.bad&&!V.bs.get(k)&&urban>.3)for(let s=s0+6;s<s1;s+=12.5)for(const sd of[-1,1])for(const row of[0,1,2,3]){const o=at(s+r()*3);if(o.bridge)continue;const d=hw+o.e+7.5+row*13+r()*2,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+6.5||blocked(x,z,5.5))continue;const p=photoRGB(x,z);if(Math.max(...p)-Math.min(...p)>38||(p[1]>p[2]*1.12&&p[1]>p[0]))continue;const a=3.6+r()*1.8,b=3.4+r()*1.2,X=o.dx,Z=o.dz;addB([[-a,-b],[a,-b],[a,b],[-a,b]].map(([u,v])=>[x+u*X-v*Z,z+u*Z+v*X]),3101,k)}
   const BS=(V.bs.get(k)||[]).filter(B=>B.p.every((a,i)=>{const b=B.p[(i+1)%B.p.length];for(let t=0;t<1;t+=.25){nearest(mix(a[0],b[0],t),mix(a[1],b[1],t));if(CR[2]>=0&&CR[3]<C.rw[CR[2]]-.5)return false}return true}));{plBuild(M,k,r,g);let n=0;for(const B of BS){const p=plFor(B);if(p.solid)continue;B.ph=p.h;house(M,B,r);if(++n%12===0){await brk();if(!alive())return}}}
   netDraw(M,I,k,g,BS.length>2||urban>.35);
   await brk();if(!alive())return;
@@ -145,7 +154,7 @@ async function city(S,k,s0,s1,r,g,urban,alive){const hw=C.hw,M=new Mesher,I={car
   if(set.est&&!V.osm&&BS.length>3)for(let t=0;t<3;t++){const s=s0+r()*(s1-s0),o=at(s),sd=r()<.5?-1:1,d=hw+1.1+o.e,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(r()<.35&&!blocked(x,z,.7)&&nearest(x,z)[0]>hw+.7&&builtNear(x,z,16))I.vend.push([x,groundY(x,z)-.03,z,1,Math.atan2(o.dz*sd,-o.dx*sd),1,1,[[.95,.95,.95],[.8,.12,.12],[.12,.3,.62]][r()*3|0]])}
   if(set.est)for(let s=s0;s<s1;s+=10){const a=at(s),b=at(s+24),t=a.dx*b.dz-a.dz*b.dx;if(a.dx*b.dx+a.dz*b.dz<.55&&s+12<s1){const o=at(s+12),sd=t>0?-1:1,d=hw+.9+o.e,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]>hw+.5&&!blocked(x,z,.3))I.mirror.push([x,groundY(x,z)-.05,z,1,Math.atan2(o.dz*sd,-o.dx*sd)]);s+=30}}
   /* 静岡らしい茶畑とみかん畑（写真の明るい緑から推定） */
-  if(SHIZ())for(let s=s0+12;s<s1;s+=24)for(const sd of[-1,1])for(const row of[0,1]){const o=at(s),d=hw+15+row*25,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+13)continue;let ok=0;for(let i=0;i<9;i++){const X=x+(i%3-1)*8,Z=z+((i/3|0)-1)*8,p=photoRGB(X,Z),l=(p[0]+p[1]*2+p[2])/4;if(p[1]>p[0]*.98&&p[1]>p[2]*1.1&&l>92&&l<150&&!blocked(X,Z,2))ok++}if(ok<5)continue;
+  if(SHIZ())for(let s=s0+12;s<s1;s+=24)for(const sd of[-1,1])for(const row of[0,1]){const o=at(s);if(o.bridge)continue;const d=hw+15+row*25,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+13)continue;let ok=0;for(let i=0;i<9;i++){const X=x+(i%3-1)*8,Z=z+((i/3|0)-1)*8,p=photoRGB(X,Z),l=(p[0]+p[1]*2+p[2])/4;if(p[1]>p[0]*.98&&p[1]>p[2]*1.1&&l>92&&l<150&&!blocked(X,Z,2))ok++}if(ok<5)continue;
       const mk=Math.sin(x*.02+3)+Math.cos(z*.023)>.7,an=Math.atan2(-o.dz,o.dx);if(mk)for(let i=-2;i<3;i++)for(let j=-2;j<3;j++){const X=x+i*4*o.dx-j*4*o.dz,Z=z+i*4*o.dz+j*4*o.dx;if(nearest(X,Z)[0]<hw+2.5||blocked(X,Z,1.5))continue;const y=groundY(X,Z)-.3,H=2.1+r()*.6,c=[.3+r()*.06,.43+r()*.08,.17];S.bush.push([X,y,Z,H*1.15,r()*6.3,H,0,c]);I.fruit.push([X,y,Z,H*1.1,r()*6.3,H])}
       else for(let j=-5;j<6;j++)for(const i of[-1,0,1]){const X=x+i*6*o.dx-j*1.75*o.dz,Z=z+i*6*o.dz+j*1.75*o.dx;if(nearest(X,Z)[0]<hw+4||blocked(X,Z,1.6))continue;const y=groundY(X,Z);if(Math.abs(groundY(X+o.dx*3,Z+o.dz*3)-groundY(X-o.dx*3,Z-o.dz*3))>1.6)continue;I.tea.push([X,y+.02,Z,1,an])}}
   await brk();if(!alive())return;
@@ -153,10 +162,11 @@ async function city(S,k,s0,s1,r,g,urban,alive){const hw=C.hw,M=new Mesher,I={car
   add(GP.pole,M_pole,I.pole,1);add(N.lamp,W.vc,I.lamp,1);add(N.bulb,W.glow,I.bulb);const pm=add(poolG,pool2,I.pool);if(pm){pm.userData.night=1;pm.visible=NIGHT.value>.4;pm.receiveShadow=false}add(N.car,W.vc,I.car,1);add(N.vend,W.vc,I.vend,1);add(N.mirror,W.vc,I.mirror,1);add(N.tea,W.tea,I.tea);add(N.fruit,W.vc,I.fruit);
   M.out(g);
   /* 距離標とゲート */
-  for(let q=1;q<C.len/1000;q++){const s=C.len-q*1000;if(s<s0||s>=s1||s<60)continue;const o=at(s),d=hw+1.2+o.e,x=o.x+o.dz*d,z=o.z-o.dx*d,m=new THREE.Mesh(new THREE.PlaneGeometry(1.7,.85),board(['ゴールまで',q+' km']));const y=groundY(x,z);m.position.set(x,y+2.2,z);m.rotation.y=Math.atan2(-o.dx,-o.dz);const p=new THREE.Mesh(GP.post,M_pole);p.position.set(x+o.dx*.05,y+1.1,z+o.dz*.05);p.scale.y=2.4;m.castShadow=p.castShadow=true;g.add(m,p)}
+  for(let q=1;q<C.len/1000;q++){const s=C.len-q*1000;if(s<s0||s>=s1||s<60)continue;const o=at(s),d=o.bridge?hw+o.r+(o.L?SWW:0)+.37:hw+1.2+o.e,x=o.x+o.dz*d,z=o.z-o.dx*d,m=new THREE.Mesh(new THREE.PlaneGeometry(1.7,.85),board(['ゴールまで',q+' km']));const y=o.bridge?o.y:groundY(x,z);m.position.set(x,y+2.2,z);m.rotation.y=Math.atan2(-o.dx,-o.dz);const p=new THREE.Mesh(GP.post,M_pole);p.position.set(x+o.dx*.05,y+1.1,z+o.dz*.05);p.scale.y=2.4;m.castShadow=p.castShadow=true;g.add(m,p)}
   for(const[s,t,c]of[[Math.min(26,C.len*.1),'START','#0b4da2'],[C.len-3,'GOAL','#c4161c']]){if(s<s0||s>=s1)continue;const o=at(s),G1=new THREE.Group,w=hw*2+1.6+o.e*2,b=new THREE.Mesh(new THREE.PlaneGeometry(w,1.15),board([t],c,'#fff',1024,190)),b2=b.clone();b.position.y=b2.position.y=4.5;b.rotation.y=Math.PI;b.position.z=-.06;b2.position.z=.06;G1.add(b,b2);for(const x of[-w/2,w/2]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,5.3,8),M.rail||M_pole);p.position.set(x,2.45,0);p.castShadow=true;G1.add(p)}G1.position.set(o.x,o.y,o.z);G1.rotation.y=Math.atan2(o.dx,o.dz);g.add(G1)}}
 W.tea2=new THREE.MeshLambertMaterial({map:W.tea.map,vertexColors:true,side:THREE.DoubleSide});const M_pole=M.pole,M_wire=M.wire;
 function resetCity(){
+  for(const k of distantDecks.keys())dropDistantDeck(k);
   // The old street meshes must be removed before releasing shared PLATEAU materials.
   [...segs.values()].forEach(killSeg);
   dropPlateau(V);

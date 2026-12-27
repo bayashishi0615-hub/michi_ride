@@ -12,7 +12,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)[:200]))
     service = MapFixture(page)
     service.tiles_ok = False
-    page.goto(SITE+"?light=1")
+    page.goto(SITE+"?light=1#map=14/26.6876/128.0173")
     page.wait_for_selector("#retryMap")
     assert page.is_hidden("#ride") and page.is_disabled("#mg")
     assert not page.locator("#saved button").count()
@@ -36,6 +36,7 @@ with sync_playwright() as p:
     assert page.is_disabled("#mg") and page.is_hidden("#ride")
     assert len(service.routes) == 1
     selected = service.routes[0]
+    assert all(abs(lon-128.0173)<.02 and abs(lat-26.6876)<.02 for lon,lat in selected)
     service.routes_ok = True
     page.locator("#retryRoute").click()
     page.wait_for_selector("#mg:enabled")

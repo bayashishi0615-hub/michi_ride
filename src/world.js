@@ -17,7 +17,7 @@ const B={};
 const loadImg=src=>new Promise((ok,ng)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=ng;i.src=src});
 const cv=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 function pixels(img){const c=cv(img.width,img.height),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0);return x.getImageData(0,0,c.width,c.height)}
-function decodeDem(id){const d=id.data,n=d.length/4,h=new Float32Array(n);for(let i=0;i<n;i++){const x=d[i*4]*65536+d[i*4+1]*256+d[i*4+2];h[i]=(d[i*4+3]===0||x===8388608)?0:(x<8388608?x:x-16777216)*.01}return h}
+function decodeDem(id){const d=id.data,n=d.length/4,h=new Float32Array(n);for(let i=0;i<n;i++){const x=d[i*4]*65536+d[i*4+1]*256+d[i*4+2];if(d[i*4+3]===0||x===8388608){(h.ocean??=new Uint8Array(n))[i]=255;continue}h[i]=(x<8388608?x:x-16777216)*.01}return h}
 function patch(a,w,h,px,py,fade){                         // 範囲外は端の高さをなだらかに下げる
   const cx=Math.min(w-1.001,Math.max(0,px)),cy=Math.min(h-1.001,Math.max(0,py));
   const x=cx|0,y=cy|0,fx=cx-x,fy=cy-y,i=y*w+x;
@@ -146,7 +146,7 @@ async function makeCourse(id,name,ll,hw,eles,note){
   const hash=new Map;for(let i=0;i<n;i++){const k=(x[i]/40|0)+','+(z[i]/40|0);(hash.get(k)||hash.set(k,[]).get(k)).push(i)}
   let up=0;for(let i=1;i<n;i++)up+=Math.max(0,y[i]-y[i-1]);
   const neutral=!!eles&&(!mapAllowed()||ll.some(([a,b])=>a<20||a>46||b<122||b>154));
-  C={ex:null,id,name,note:neutral?(note||'')+'　GPXの標高に合わせた簡易地形です。':note,ll,hw,x,y,z,s,n,len:s[n-1],up,hash,max:Math.max(...y),min:Math.min(...y),neutral};
+  C={ex:null,bridges:[],groundProfile:Float32Array.from(es),trackHeights:!!eles,id,name,note:neutral?(note||'')+'　GPXの標高に合わせた簡易地形です。':note,ll,hw,x,y,z,s,n,len:s[n-1],up,hash,max:Math.max(...y),min:Math.min(...y),neutral};
   tangents();return C}
 // Do not substitute sea level or Japanese elevation tiles for an imported
 // track when those tiles are unavailable. Supply a simple roadside shoulder.
@@ -168,6 +168,8 @@ function nearest(px,pz){let b=1e9,I=-1;const cx=px/40|0,cz=pz/40|0;
   for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const l=C.hash.get((cx+i)+','+(cz+j));if(l)for(const q of l){const d=(C.x[q]-px)**2+(C.z[q]-pz)**2;if(d<b){b=d;I=q}}}
   b=Math.sqrt(b);CR[3]=b;CR[0]=I>=0&&C.ex?Math.max(0,b-C.ex[I]):b;if(I<0)CR[1]=0;else{const a=Math.max(0,I-1),e=Math.min(C.n-1,I+1),dx=C.x[e]-C.x[a],dz=C.z[e]-C.z[a],L=dx*dx+dz*dz||1,l=Math.sqrt(L),t=((px-C.x[I])*dx+(pz-C.z[I])*dz)/l;CR[1]=C.y[I]+Math.max(-DS,Math.min(DS,t))*(C.y[e]-C.y[a])/l;if(Math.abs(t)<DS)b=Math.min(b,(Math.abs((px-C.x[I])*dz-(pz-C.z[I])*dx)/l)**2)}CR[2]=I;return CR}
 function shape(px,pz,h,sp=0){const[d,ry,i]=nearest(px,pz);if(i<0||d>40)return h;
+  // Under an elevated road, leave the channel or riverbed at its own level.
+  if(C.bridgeMask?.[i])return d<C.hw+1.6?Math.min(h,ry-.7):h;
   let y=mix(ry-.16,h,smooth(C.hw+4.4+sp*1.2,C.hw+18+sp*1.6,d));if(sp>9&&d<sp*2.1+C.hw)y=Math.min(y,ry-1.8-sp*.07);else if(sp>3&&d<C.hw+sp*1.5)y=Math.min(y,ry-.55);
   /* つづら折りで隣り合う道：低い方の路面より地面を上げない */
   const R=C.hw+4.4+sp*1.2,cx=px/40|0,cz=pz/40|0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const l=C.hash.get((cx+a)+','+(cz+b));if(l)for(const q of l)if(Math.abs(q-i)>8&&C.y[q]<ry-.3){const D=Math.hypot(C.x[q]-px,C.z[q]-pz)-(C.ex?C.ex[q]:0);if(D<R+3)y=Math.min(y,mix(C.y[q]-.12,y,smooth(R-1,R+3,D)))}}
@@ -176,7 +178,7 @@ const groundY=(x,z)=>sideCap(x,z,shape(x,z,sidePad(x,z,LMK.length?padLM(x,z,rawH
 function at(s,o={}){s=Math.min(C.len-.01,Math.max(0,s));let i=Math.min(C.n-2,s/C.len*C.n|0);while(i>0&&C.s[i]>s)i--;while(i<C.n-2&&C.s[i+1]<=s)i++;
   const t=(s-C.s[i])/(C.s[i+1]-C.s[i]||1),a=Math.max(0,i-1),d=Math.min(C.n-1,i+2),t2=t*t,t3=t2*t,k0=(-t3+2*t2-t)/2,k1=(3*t3-5*t2+2)/2,k2=(-3*t3+4*t2+t)/2,k3=(t3-t2)/2,X=C.x,Y=C.y,Z=C.z;
   o.x=X[a]*k0+X[i]*k1+X[i+1]*k2+X[d]*k3;o.z=Z[a]*k0+Z[i]*k1+Z[i+1]*k2+Z[d]*k3;o.y=Y[a]*k0+Y[i]*k1+Y[i+1]*k2+Y[d]*k3;const dx=mix(C.tx[i],C.tx[i+1],t),dz=mix(C.tz[i],C.tz[i+1],t),l=Math.hypot(dx,dz)||1;o.dx=dx/l;o.dz=dz/l;o.g=mix(C.tg[i],C.tg[i+1],t);
-  o.e=C.ex?mix(C.ex[i],C.ex[i+1],t):0;o.r=C.rw?mix(C.rw[i],C.rw[i+1],t)-C.hw:0;const m=t<.5?i:i+1;o.L=C.sw?C.sw[-1][m]:0;o.R=C.sw?C.sw[1][m]:0;o.road=C.roads?.[m];return o}
+  o.e=C.ex?mix(C.ex[i],C.ex[i+1],t):0;o.r=C.rw?mix(C.rw[i],C.rw[i+1],t)-C.hw:0;const m=t<.5?i:i+1;o.L=C.sw?C.sw[-1][m]:0;o.R=C.sw?C.sw[1][m]:0;o.road=C.roads?.[m];o.bridge=!!C.bridgeMask?.[m];return o}
 
 /* --- 描画の土台 --- */
 const scene=new THREE.Scene,cam=new THREE.PerspectiveCamera(58,1,.5,160000);
@@ -206,7 +208,8 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(10,32,20),skyM);sky.frustumCul
 
 /* --- 地形タイル（遠いほど粗い） --- */
 const aniso=Math.min(8,ren.capabilities.getMaxAnisotropy());
-function terrMat(tex){const m=new THREE.MeshLambertMaterial({map:tex});m.customProgramCacheKey=()=>'terr';
+function terrMat(tex,water){const m=new THREE.MeshLambertMaterial({map:tex});m.customProgramCacheKey=()=>water?'terr-water':'terr';
+  if(water)m.addEventListener('dispose',()=>water.dispose());
   m.onBeforeCompile=s=>{s.uniforms.season=SEASON;s.uniforms.ng=NIGHT;s.uniforms.tG={value:gTex.grass};s.uniforms.tS={value:gTex.soil};
     s.vertexShader='varying vec3 wP;varying float wH;\n'+s.vertexShader.replace('#include <project_vertex>','vec4 wq=modelMatrix*vec4(transformed,1.);wP=wq.xyz;wH=wq.y;float dd=max(0.,distance(wq.xz,cameraPosition.xz)-1500.);wq.y-=dd*dd/14600000.;vec4 mvPosition=viewMatrix*wq;gl_Position=projectionMatrix*mvPosition;');
     s.fragmentShader='uniform sampler2D tG,tS;uniform float season,ng;varying vec3 wP;varying float wH;float gCity;'+NOISE+'\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -220,7 +223,9 @@ function terrMat(tex){const m=new THREE.MeshLambertMaterial({map:tex});m.customP
       float sn=smoothstep(2350.,2900.,wH+(fbm(wP.xz*.0016)-.5)*1300.);c=mix(c,vec3(.86,.9,.96),sn);
       if(wH<.6&&D>1500.){float w=smoothstep(1.15,1.5,c.b/(c.g+.01));c=mix(c,vec3(.03,.13,.22),w*.6);}
       gCity=0.;if(ng>.05&&D>140.&&wH<160.){float L=dot(c,vec3(.3,.5,.2));float gy=(1.-green)*smoothstep(.045,.16,L)*(1.-smoothstep(1.15,1.5,c.b/(c.g+.01)));float cs=D<2500.?26.:D<9000.?90.:300.;vec2 q=wP.xz/cs,i=floor(q);float r=hs(i);gCity=gy*step(.55,r)*smoothstep(.30,.02,length(fract(q)-.3-.4*vec2(hs(i+1.),hs(i+2.))))*ng*(.5+r);}
-      diffuseColor.rgb=c;}`).replace('#include <opaque_fragment>','outgoingLight+=vec3(1.,.74,.42)*gCity*1.5;\n#include <opaque_fragment>')};return m}
+      diffuseColor.rgb=c;}`).replace('#include <opaque_fragment>','outgoingLight+=vec3(1.,.74,.42)*gCity*1.5;\n#include <opaque_fragment>');
+    if(water)waterShader(s,water);
+  };return m}
 const terr=new THREE.Group;scene.add(terr);let nodes=new Map,MAXZ=18,LODK=1.25;
 const nk=(z,x,y)=>z+'/'+x+'/'+y;
 function node(z,x,y){const k=nk(z,x,y);let n=nodes.get(k);if(!n){n={z,x,y,k,size:O.k/2**z,mesh:null,t:0};n.cx=((x+.5)/2**z-O.u)*O.k;n.cz=((y+.5)/2**z-O.v)*O.k;nodes.set(k,n);build(n).catch(err=>{if(nodes.get(k)===n){n.failed=true;console.warn("地形の一部を省略しました",err)}})}n.t=clock.now;return n}
@@ -241,7 +246,7 @@ async function build(n){const{z,x,y}=n,c0=C;if(z>=16&&mapAllowed()&&farIdx(n.cx,
     image=cv(128);image.getContext('2d').drawImage(ph,0,0,128,128);
   }
   const t=new THREE.CanvasTexture(image);t.flipY=false;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=aniso;
-  const m=new THREE.Mesh(g,terrMat(t));m.position.set(n.cx,0,n.cz);m.receiveShadow=z>=16;m.visible=false;terr.add(m);n.mesh=m}
+  const m=new THREE.Mesh(g,terrMat(t,C.neutral?null:waterTexture(n,h)));m.position.set(n.cx,0,n.cz);m.receiveShadow=z>=16;m.visible=false;terr.add(m);n.mesh=m}
 function killNode(n){if(n.mesh){terr.remove(n.mesh);n.mesh.geometry.dispose();n.mesh.material.map.dispose();n.mesh.material.dispose()}nodes.delete(n.k)}
 function lod(){const p=cam.position,Z=10,n=2**Z,X=Math.floor((p.x/O.k+O.u)*n),Y=Math.floor((p.z/O.k+O.v)*n);
   for(const q of nodes.values())if(q.mesh)q.mesh.visible=false;
@@ -332,6 +337,9 @@ function ribbon(s0,s1,off0,off1,dy0,dy1,vscale){
 const brk=()=>new Promise(r=>setTimeout(r));
 async function seg(k){const S={k,o:null,done:0};segs.set(k,S);const c0=C,s0=k*SEG,s1=Math.min(C.len,s0+SEG),a=at((s0+s1)/2),alive=()=>C===c0&&segs.get(k)===S,g=S.o=new THREE.Group;side.add(g);
   {const rd=new THREE.Mesh(ribbon(s0,s1+.05,-C.hw,C.hw,0,0,9),M.road);rd.receiveShadow=true;g.add(rd)}
+  if(C.bridges?.some(b=>b.s1>s0&&b.s0<s1)){
+    const frame=new Mesher;bridgeMesh(frame,s0,s1);frame.out(g);
+  }
   const q=[];for(const dx of[-150,0,150])for(const dz of[-150,0,150])q.push(needH(a.x+dx,a.z+dz),needP(a.x+dx,a.z+dz));q.push(vNear(a.x,a.z,270));await Promise.all(q);if(!alive())return;
   const r=rng(k*7919+13),hw=C.hw;
   const L={petal:[],broad:[],conif:[],far:[],bush:[],grass:[],trunk:[]},spring=SEASON.value===1,autumn=SEASON.value===2;
@@ -346,7 +354,7 @@ async function seg(k){const S={k,o:null,done:0};segs.set(k,S);const c0=C,s0=k*SE
       if(nd<48){const near=nd<hw+3.4?.62:1;L[con?'conif':'broad'].push([x,y-.5,z,H*near*(con?.8:1),a,H*near*1.05,0,con&&!autumn?tint(p,2.1+r()*.5):tone(p)]);L.trunk.push([x,y-.4,z,H*near,a])}
       else L.far.push([x,y-.7,z,H*1.12,a,H,0,tone(p)])}
     else if(lum<135&&r()<.5){const H=1.2+r()*1.7;L.bush.push([x,y-.25,z,H*1.3,a,H,0,tint(p,1.5+r()*.4)])}}
-  for(let i=0;i<260*density;i++){const o=at(s0+r()*(s1-s0)),sd=r()<.5?-1:1,d=112+r()*230,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;const p=photoRGB(x,z),lum=(p[0]+p[1]*2+p[2])/4;if(lum>98||p[1]<=p[0]||p[1]<=p[2]*1.12||nearest(x,z)[0]<60||inLM(x,z,3))continue;const y=rawH(x,z);if(y<.8)continue;const H=8+r()*6;L.far.push([x,y-.9,z,H*1.3,r()*6.28,H,0,tone(p)])}
+  for(let i=0;i<260*density;i++){const o=at(s0+r()*(s1-s0)),sd=r()<.5?-1:1,d=112+r()*230,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;const p=photoRGB(x,z),lum=(p[0]+p[1]*2+p[2])/4;if(lum>98||p[1]<=p[0]||p[1]<=p[2]*1.12||nearest(x,z)[0]<60||waterAt(x,z)||inLM(x,z,3))continue;const y=rawH(x,z);if(y<.8)continue;const H=8+r()*6;L.far.push([x,y-.9,z,H*1.3,r()*6.28,H,0,tone(p)])}
   urban/=cnt||1;
   if(spring)for(let s=s0+5;s<s1;s+=11)for(const sd of[-1,1]){if(r()<.3||urban>.45)continue;const o=at(s),d=hw+2.6+o.e+r()*1.4,x=o.x-o.dz*sd*d,z=o.z+o.dx*sd*d;if(nearest(x,z)[0]<hw+2||blocked(x,z,2))continue;const H=5.5+r()*2,y=groundY(x,z),a=r()*6.28;
       L[spring||autumn?'petal':'broad'].push([x,y-.7,z,H*1.15,a,H,0,spring?[1,.76+r()*.08,.84+r()*.05]:autumn?[.85,.42+r()*.2,.15]:[.36+r()*.1,.45+r()*.1,.22]]);L.trunk.push([x,y-.2,z,H,a])}
@@ -384,6 +392,8 @@ function roadside(s,ahead=560){const a=Math.max(0,Math.floor((s-110)/SEG)),b=Mat
       pending.done=1;console.warn('沿道描画を一部省略しました',err);
     }});
     w++;
-  }}
+  }
+  farBridges(s);
+}
 function resetWorld(){[...segs.values()].forEach(killSeg);[...nodes.values()].forEach(killNode);if(M.road){M.road.map?.dispose();M.road.dispose()}
   sweepSigns(true);M.road=new THREE.MeshLambertMaterial({map:roadTex()})}

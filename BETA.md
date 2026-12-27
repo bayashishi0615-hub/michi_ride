@@ -1,6 +1,6 @@
-# みちライド　無料β 2　公開と確認の手順
+# みちライド　無料β 3　公開と確認の手順
 
-[無料β 1](https://github.com/bayashishi0615-hub/michi_ride/tree/adec09dd995277e1eb69af487b2bf5c41fcda8a7) から地図起動に変更しました。既存の履歴と自分で保存した道は引き続き使用します。プリセットの道や地形画像はゲームに組み込みません。
+[無料β 2](https://github.com/bayashishi0615-hub/michi_ride/tree/3c06fd94e6ba73b26a1469f0b506b878eec5a837) の地図起動と保存形式を維持し、橋や高架の道路と地表を分けました。水域の表示や橋の判定には、走行区間の周辺で取得した地図データを使います。地図リンクで地点を指定しても、ピンの設置前に経路検索は行いません。
 
 ## 1　先に確認すること
 
@@ -28,10 +28,15 @@ py -3 -m http.server 8080 --bind 127.0.0.1
 1. [リポジトリ](https://github.com/bayashishi0615-hub/michi_ride) の main の最新コミットを確認し、手元の作業と統合します。更新前のコミット番号を控えます。
 2. `python src/build.py` で index.html を再生成し、以下のテストを実行します。ソース、配布用 index.html、テスト、案内の差分を確認します。.nojekyll は残します。
 3. 変更をコミットし、main を更新します。テスト用ブランチを使用した場合はレビュー後に main にマージします。
-4. Settings → Pages の公開元と Actions の結果を確認します。[公開ページ](https://bayashishi0615-hub.github.io/michi_ride/) と[軽量版](https://bayashishi0615-hub.github.io/michi_ride/?light=1) で「β 2」と「スタート地点をタップ」を確認します。
+4. Settings → Pages の公開元と Actions の結果を確認します。[公開ページ](https://bayashishi0615-hub.github.io/michi_ride/) と[軽量版](https://bayashishi0615-hub.github.io/michi_ride/?light=1) で「β 3」と「スタート地点をタップ」を確認します。
 5. 旧表示が残る場合は PC で Ctrl+F5 を試します。走行履歴まで消えるので、バックアップ前にサイトデータを消さないでください。重大な不具合があれば変更を revert し、新旧のバックアップを分けて保管します。
 
 ## 4　今回の検証
+
+- 古宇利大橋と安倍川橋を通る経路について、取得済みの地図・経路・標高データを Chromium で再生し、地図操作、橋の判定、プレビューと体験走行を確認しました。付近の一部の画像・遠景は代替データです。外部の沿道情報、実機での連続走行、橋の実測値との比較は検証範囲に含みません。
+- 古宇利大橋では、海面で標高が欠損する区間でも路面が水面より高くなることを確認しました。安倍川橋では、川と河原を含んだ区間を一つの橋として検出しました。
+- `tests/bridges.cjs` は、模擬タイルで海・川・島の穴・陸上の高架・トンネル・逆向きの経路・立体交差・標高付き GPX を確認します。水面だけを根拠に橋を作ることはありません。
+
 
 物理計算の比較には、旧版の src/route.json と src/d14.png をテスト用に使います。体重65 kg、自転車8.5 kg、無風、一定出力です。実際のライダーのタイム予想ではありません。
 
@@ -64,6 +69,7 @@ py -3 src/build.py
 py -3 tests/physics.py
 node tests/trainer.cjs
 node tests/roads.cjs
+node tests/bridges.cjs
 py -3 tests/storage.py
 py -3 tests/browser.py
 py -3 tests/connected.py

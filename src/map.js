@@ -54,8 +54,12 @@ function openMap(){
     if(pts.length>=2&&!found&&$('retryRoute').hidden)route();
     return;
   }
+  // A shared map link only moves the view. It never selects a route or
+  // sends coordinates to the routing service until the rider places pins.
+  const hash=/^#map=(\d{1,2})\/(\d{2}(?:\.\d{1,7})?)\/(\d{3}(?:\.\d{1,7})?)$/.exec(location.hash);
+  const shared=hash&&+hash[1]>=5&&+hash[1]<=18&&+hash[2]>=20&&+hash[2]<=46&&+hash[3]>=122&&+hash[3]<=154;
   map=L.map('leaf',{zoomControl:false,doubleClickZoom:false,minZoom:5,maxZoom:18,
-    maxBounds:[[19,120],[47,156]],maxBoundsViscosity:1}).setView([34.982,138.478],14);
+    maxBounds:[[19,120],[47,156]],maxBoundsViscosity:1}).setView(shared?[+hash[2],+hash[3]]:[34.982,138.478],shared?+hash[1]:14);
   map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
   const std=baseLayer('std/{z}/{x}/{y}.png').addTo(map);
   const photo=baseLayer('seamlessphoto/{z}/{x}/{y}.jpg');

@@ -14,7 +14,7 @@ head = head.replace("THREE_LICENSE", read("vendor/THREE-LICENSE.txt"))
 head = head.replace("LEAFLET_LICENSE", read("vendor/LEAFLET-LICENSE.txt"))
 head = head.replace("/*LEAFLET_STYLES*/", read("vendor/leaflet.css"))
 head = head.replace("/*LEAFLET_JS*/", read("vendor/leaflet.js"))
-modules = "world city street real net junction plateau landmark sdf rider trainer mood tools storage physics app".split()
+modules = "world city street real net bridges water bridge_mesh junction plateau landmark sdf rider trainer mood tools storage physics app".split()
 game = "\n".join(read(f + ".js") for f in modules).replace("/*MAP_PICKER*/", read("map.js"))
 out = head + game + "\n</script></body></html>\n"
 assert out.count('id="ride"') == out.count('id="leaf"') == 1

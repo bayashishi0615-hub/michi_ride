@@ -29,7 +29,7 @@ function street(M,I,k,s0,s1,r,dense){const hw=C.hw,W1=[1,1,1];
         else if(!a.sw&&!b.sw&&dense)strip(M,'gut',a.s,b.s,sd,hw+.02,hw+.44,.006,.006,4,1,[.95,.95,.92])}run=[]};
     const st=2.5;for(let s=s0;s<=s1+.01;s+=st){const q=Math.min(s,s1-.001),o=at(q),sw=sd<0?o.L:o.R,h=hw+o.r+(sw?SWW/2:.4),x=o.x-o.dz*sd*h,z=o.z+o.dx*sd*h;run.push({s:q,sw,ok:!rhNear(x,z,sw?.5:.2)})}flush();
     /* 谷側の波形ガードレール */
-    let g0=null;for(let s=s0;s<=s1+.1;s+=5){const o=at(s),e=o.e,X=d=>groundY(o.x-o.dz*sd*d,o.z+o.dx*sd*d),x=o.x-o.dz*sd*(hw+e+.6),z=o.z+o.dx*sd*(hw+e+.6),on=!(V.osm&&V.osm.rail.length)&&s<s1-.1&&!rhNear(x,z,.8)&&o.y-X(hw+e+13)>2.2&&!blocked(x,z,.2);if(on&&g0===null)g0=s;if(!on&&g0!==null){const e1=Math.min(s,s1);if(e1-g0>9)guard(M,g0,e1,sd,hw+.62,r);g0=null}}}
+    let g0=null;for(let s=s0;s<=s1+.1;s+=5){const o=at(s),e=o.e,X=d=>groundY(o.x-o.dz*sd*d,o.z+o.dx*sd*d),x=o.x-o.dz*sd*(hw+e+.6),z=o.z+o.dx*sd*(hw+e+.6),on=!o.bridge&&!(V.osm&&V.osm.rail.length)&&s<s1-.1&&!rhNear(x,z,.8)&&o.y-X(hw+e+13)>2.2&&!blocked(x,z,.2);if(on&&g0===null)g0=s;if(!on&&g0!==null){const e1=Math.min(s,s1);if(e1-g0>9)guard(M,g0,e1,sd,hw+.62,r);g0=null}}}
   /* マンホールと舗装の継ぎはぎ */
   if(dense)for(let s=s0+6+r()*12;s<s1-3;s+=22+r()*24){const o=at(s),d=(r()-.5)*hw*1.2,t=.32,q=(a,b)=>{const p=lat(o,1,d+b,.011);return[p[0]+o.dx*a,p[1]+o.g*a,p[2]+o.dz*a]};M.quad('man',q(-t,-t),q(t,-t),q(t,t),q(-t,t),0,0,1,1,W1)}
   for(let s=s0+r()*40;s<s1-9;s+=30+r()*50){const L=3+r()*6,sd=r()<.5?-1:1,a=hw*(.15+r()*.3),L0=.055+r()*.03;strip(M,'paint',s,s+L,sd,a,a+.7+r()*.8,.006,.006,3,1,[L0,L0,L0+.005])}}

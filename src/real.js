@@ -18,7 +18,9 @@ function roadTags(t){
   const narrow=/^(living_street|service|track|path|cycleway|pedestrian)$/.test(t.highway);
   const minor=narrow||/^(residential|road)$/.test(t.highway);
   const main=/^(trunk|primary|secondary|tertiary)$/.test(t.highway);
-  return{lanes,forward,back,oneway,width,narrow,minor,main,marks:t.lane_markings};
+  const has=v=>!!v&&!/^(no|0|false)$/.test(v);
+  const structure=has(t.tunnel)||has(t.ford)||t.bridge==='no'?-1:has(t.bridge)?1:0;
+  return{lanes,forward,back,oneway,width,narrow,minor,main,marks:t.lane_markings,structure};
 }
 // Shared by the ridden road, branches and junction mouths. Never infer four
 // lanes from a wide intersection. An unmarked road has one continuous surface.
@@ -126,14 +128,14 @@ function clearW(){for(let i=0;i<C.n;i++)C.ex[i]=C.rw[i]-C.hw+(C.sw[-1][i]||C.sw[
 const SWW=2.1;
 /* --- OpenStreetMap --- */
 const OVP=['https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter'];
-async function osmFetch(){const c0=C,key='osm4.'+C.id;let j=store.get(key,null);if(!mapAllowed())return false;
+async function osmFetch(){const c0=C,key='osm5.'+C.id;let j=store.get(key,null);if(!mapAllowed())return false;
   if(!j){const st=Math.max(4,Math.ceil(C.n/140)),q=[];for(let i=0;i<C.n;i+=st)q.push(toLL(C.x[i],C.z[i]).map(v=>v.toFixed(5)).join(','));if((C.n-1)%st)q.push(toLL(C.x[C.n-1],C.z[C.n-1]).map(v=>v.toFixed(5)).join(','));
     const L=q.join(','),Q=`[out:json][timeout:25];(way(around:60,${L})[highway~"^(trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|track|cycleway|path|pedestrian|road)(_link)?$"];way(around:18,${L})[footway=sidewalk];way(around:45,${L})[barrier=guard_rail];node(around:24,${L})[highway~"^(crossing|traffic_signals|bus_stop|stop)$"];node(around:20,${L})[amenity=vending_machine];nwr(around:75,${L})[name][~"^(shop|amenity|tourism|historic|leisure|office|craft|railway)$"~"."];);out geom tags 2200;way(around:55,${L})[building][~"^(building:levels|height)$"~"."];out tags bb 900;`;
     for(const u of OVP){if(C!==c0||!mapAllowed())return false;
       try{const r=await mapRequest(u,14000,{method:'POST',body:new URLSearchParams({data:Q})});
         if(r.status===429||r.status===403)return false;
         if(!r.ok)throw 0;const e=(await r.json()).elements,R=v=>+v.toFixed(5);
-        j=e.map(o=>{const t=o.tags||{},k={};for(const a of['highway','footway','barrier','sidewalk','sidewalk:left','sidewalk:right','sidewalk:both','name','shop','amenity','tourism','historic','leisure','office','craft','railway','crossing','crossing:markings','ref','turn:lanes','turn:lanes:forward','turn:lanes:backward','oneway','lanes','lanes:forward','lanes:backward','width','width:carriageway','lane_markings','building:levels','height'])if(t[a])k[a]=t[a];const b=o.bounds;return{t:k,p:o.type==='node'?[[R(o.lat),R(o.lon)]]:(t.highway||t.barrier)&&o.geometry?o.geometry.filter(g=>g).map(g=>[R(g.lat),R(g.lon)]):b?[[R((b.minlat+b.maxlat)/2),R((b.minlon+b.maxlon)/2)]]:[]}}).filter(o=>o.p.length);if(C!==c0||!mapAllowed())return false;store.set(key,j);break}catch(_){}}}
+        j=e.map(o=>{const t=o.tags||{},k={};for(const a of['highway','footway','barrier','sidewalk','sidewalk:left','sidewalk:right','sidewalk:both','name','shop','amenity','tourism','historic','leisure','office','craft','railway','crossing','crossing:markings','ref','turn:lanes','turn:lanes:forward','turn:lanes:backward','bridge','tunnel','ford','oneway','lanes','lanes:forward','lanes:backward','width','width:carriageway','lane_markings','building:levels','height'])if(t[a])k[a]=t[a];const b=o.bounds;return{t:k,p:o.type==='node'?[[R(o.lat),R(o.lon)]]:(t.highway||t.barrier)&&o.geometry?o.geometry.filter(g=>g).map(g=>[R(g.lat),R(g.lon)]):b?[[R((b.minlat+b.maxlat)/2),R((b.minlon+b.maxlon)/2)]]:[]}}).filter(o=>o.p.length);if(C!==c0||!mapAllowed())return false;store.set(key,j);break}catch(_){}}}
   return C===c0&&mapAllowed()?j:null;
 }
 function osmApply(J){const n=C.n,O={cross:[],sig:[],bus:[],stop:[],poi:[],vend:[],rail:[],turn:[],ref:[],sx:[],wy:[]};V.osm=O;V.osmN=J.length;
@@ -163,7 +165,7 @@ const SIGL=[];function osmSeg(M,I,k,s0,s1,g){const O=V.osm;if(!O)return;const hw
     let P,ry,y;if(B){let e=1e9;for(let i=0;i<B.p.length;i++){const a=B.p[i],d=B.p[(i+1)%B.p.length],L=Math.hypot(d[0]-a[0],d[1]-a[1]);if(L<2)continue;const x=(a[0]+d[0])/2,z=(a[1]+d[1])/2;nearest(x,z);const D=(CR[2]>=0?CR[3]:farIdx(x,z)[0])-Math.min(3,L*.2);if(D<e){let nx=(d[1]-a[1])/L,nz=-(d[0]-a[0])/L;if(inPoly(B.p,x+nx*.3,z+nz*.3)){nx=-nx;nz=-nz}e=D;P=[x+nx*.16,z+nz*.16];ry=Math.atan2(nx,nz)}}y=P?groundY(...P)+(used.includes(B)?4.4:3.35):0;used.push(B)}
     if(!P){const o=at(q.s);P=[q.x,q.z];if(nearest(...P)[0]<hw+1)continue;ry=Math.atan2(o.x-q.x,o.z-q.z);y=groundY(...P)+2.3;bar(M,'steel',[P[0],y-2.5,P[1]],[P[0],y+.4,P[1]],.045,[.6,.6,.6])}
     const m=new THREE.Mesh(new THREE.PlaneGeometry(W0,.95),mt);m.position.set(P[0],y,P[1]);m.rotation.y=ry;m.castShadow=true;g.add(m)}
-  for(const l of O.rail)for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i];nearest((a[0]+b[0])/2,(a[1]+b[1])/2);if(CR[2]<0||C.s[CR[2]]<s0||C.s[CR[2]]>=s1)continue;for(const h of[.5,.66])bar(M,'steel',[a[0],groundY(...a)+h,a[1]],[b[0],groundY(...b)+h,b[1]],.08,[.86,.88,.87])}}
+  for(const l of O.rail)for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i];nearest((a[0]+b[0])/2,(a[1]+b[1])/2);if(CR[2]<0||C.bridgeMask?.[CR[2]]||C.s[CR[2]]<s0||C.s[CR[2]]>=s1)continue;for(const h of[.5,.66])bar(M,'steel',[a[0],groundY(...a)+h,a[1]],[b[0],groundY(...b)+h,b[1]],.08,[.86,.88,.87])}}
 function sigStep(){const t=clock.now%42;for(const S of segs.values())if(S.o)for(const m of S.o.children)if(m.userData.sig){const c=t<24?0:t<27?1:2;m.userData.sig.slice(0,2).forEach(L=>L.forEach((l,i)=>l.material.color.setHex(i===c?[0x35f0a6,0xffc21a,0xff3a2a][i]:[0x0c2a20,0x2e2508,0x300c09][i])))}}
 
 /* 車線の矢印と路線番号 */
