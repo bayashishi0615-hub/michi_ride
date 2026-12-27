@@ -52,7 +52,18 @@ function reset(source='demo'){
  reset();watts=200;C.len=1e6;C.s[C.n-1]=C.len;
  for(let i=0;i<3600*5;i++)advanceTicks(app,.2,physics,assert.fail);
  assert(Math.abs(app.t-3600)<1e-6);assert(Math.abs(app.kj-720)<1e-6);
- console.log('1h simulated time, 5 fps:',app.log.length,'samples. PASS')
+ console.log('1h simulated time, 5 fps:',app.log.length,'samples. PASS');
+ const bends=[[35,139],[35,139],[35,139.0022],[35.00007,139.0022],[35.00007,139.00030]];
+ await makeCourse('hairpin','bend',bends,2,bends.map(()=>20));
+ for(const i of [0,-1]){
+   const [x,z]=toXZ(...bends.at(i));
+   assert(Math.hypot(C.x.at(i)-x,C.z.at(i)-z)<1e-6,'keep both endpoints');
+ }
+ const [x,z]=toXZ(...bends[2]);
+ assert(Math.min(...C.x.map((v,i)=>Math.hypot(v-x,C.z[i]-z)))<5,'keep hairpin');
+ assert(C.len>360&&C.len<390);
+ console.log('GPX endpoints, repeated coordinate and hairpin. PASS')
+
 })()
 """
 with tempfile.TemporaryDirectory() as t:

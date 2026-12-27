@@ -15,7 +15,7 @@ function ask(t,p,btns=[['閉じる']]){$('dt').textContent=t;$('dp').textContent
 const ui={
   gems(){document.querySelectorAll('.gems').forEach(e=>e.textContent=own.gems.toLocaleString());store.set('own',own)},
   trainer(){linkUI()},
-  course(){$('cname').textContent=C.name;$('cnote').textContent=C.note||'';$('fd').textContent=(C.len/1000).toFixed(1)+' km';$('fu').textContent=Math.round(C.up)+' m';$('fg').textContent=((C.y[C.n-1]-C.y[0])/C.len*100).toFixed(1)+' %';profile($('hprof'),-1);setResume()}};
+  course(){$('cname').textContent=C.name;$('cnote').textContent=C.note||'';$('fd').textContent=courseDistance(C.len);$('fu').textContent=Math.round(C.up)+' m';$('fg').textContent=((C.y[C.n-1]-C.y[0])/C.len*100).toFixed(1)+' %';profile($('hprof'),-1);setResume()}};
 let tt;function toast(m){$('msg').textContent=m;$('msg').style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>$('msg').style.opacity=0,2600)}
 const GC=g=>g<-1?'#7fb4dc':g<2?'#6aa84f':g<5?'#f1c21b':g<8?'#ef8a17':g<11?'#d8432b':'#8c1d2c';
 function profile(c,s){const w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio);if(!w)return;if(c.width!==w*d|0||c.height!==h*d|0){c.width=w*d;c.height=h*d}const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);
@@ -136,9 +136,10 @@ function camera(dt){
     return;
   }
   const f=app.cam===1?(cam.aspect<1?80:72):cam.aspect<1?70:58;if(cam.fov!==f){cam.fov=f;cam.updateProjectionMatrix()}
-  const p=rider.root.position,a=at(app.s-3,o2),b=at(app.s+9,o3);let dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+  const p=rider.root.position,a=at(app.s-3,o2),b=at(app.s+9,o3);const la=rideSide(a),lb=rideSide(b);
+  let dx=b.x-b.dz*lb-a.x+a.dz*la,dz=b.z+b.dx*lb-a.z-a.dx*la,l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
   const fp=app.cam===1;if(FPV.value!==+fp){FPV.value=+fp;rider.head(!fp);$('hud').classList.toggle('fp',fp);cam.near=fp?.09:.5;cam.updateProjectionMatrix()}
-  if(fp){/* 頭の位置から。ハンドルと手が下に見える */rider.root.updateMatrixWorld(true);const e=rider.eye;fv.set(e[0],e[1],e[2]);rider.root.localToWorld(fv);cam.position.copy(fv);const c=at(app.s+14,o3),yw=rider.root.rotation.y,cy=Math.atan2(c.x-fv.x,c.z-fv.z);let dy=((cy-yw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;fpY+=(Math.max(-.5,Math.min(.5,dy))-fpY)*Math.min(1,dt*3);const ya=yw+fpY*.75,pt=Math.atan(o1.g||0)*.8-(cam.aspect<1?.33:.36);cam.rotation.order='YXZ';cam.rotation.set(pt,ya+Math.PI,rider.root.rotation.z*-.5);return}
+  if(fp){/* 頭の位置から。ハンドルと手が下に見える */rider.root.updateMatrixWorld(true);const e=rider.eye;fv.set(e[0],e[1],e[2]);rider.root.localToWorld(fv);cam.position.copy(fv);const c=at(app.s+14,o3),yw=rider.root.rotation.y,side=rideSide(c),cy=C.len-app.s<2?yw:Math.atan2(c.x-c.dz*side-fv.x,c.z+c.dx*side-fv.z);let dy=((cy-yw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;fpY+=(Math.max(-.5,Math.min(.5,dy))-fpY)*Math.min(1,dt*3);const ya=yw+fpY*.75,pt=Math.atan(o1.g||0)*.8-(cam.aspect<1?.33:.36);cam.rotation.order='YXZ';cam.rotation.set(pt,ya+Math.PI,rider.root.rotation.z*-.5);return}
   if(app.cam===3){const k=app.snap?1:1-Math.exp(-dt*7);app.snap=0;const w=cam.aspect<1?4.1:3.3,tx=p.x-dz*w+dx*.5,tz=p.z+dx*w+dz*.5,ty=Math.max(p.y+1.15,groundY(tx,tz)+.7);cam.position.x+=(tx-cam.position.x)*k;cam.position.y+=(ty-cam.position.y)*k;cam.position.z+=(tz-cam.position.z)*k;cam.lookAt(p.x+dx*.2,p.y+(cam.aspect<1?.6:.45),p.z+dz*.2);return}
   // Ease up and out on long spans so the banks and the water are visible
   // from the normal chase camera, including portrait phones.
@@ -153,7 +154,21 @@ function camera(dt){
   if(view)cam.rotateX(-view*(cam.aspect>1?(innerHeight<450 ? .11 : .082):.052));
 }
 let lean=0,yaw=null,fpY=0;const fv=new THREE.Vector3;
-function pose(r,s,dt,v,cad){const a=at(s,o1),b=at(s+6,o2);const offset=-Math.min(1.1,(C.hw+a.r)*.48),lx=-a.dz*offset,lz=a.dx*offset;r.root.position.set(a.x+lx,a.y+.005,a.z+lz);r.root.rotation.order='YXZ';let ty=Math.atan2(a.dx,a.dz),yr=0;if(r===rider){if(yaw===null||app.snap||dt===0)yaw=ty;const df=((ty-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,st=df*(1-Math.exp(-dt*9));yaw+=st;yr=dt>0?st/dt:0;ty=yaw}r.root.rotation.y=ty;r.root.rotation.x=-Math.atan(a.g);
+// Follow the left side of the tapered carriageway. On a narrow path leave
+// enough space for the handlebar. Wider roads should not pull the rider
+// out to the middle lanes. The cameras aim along this same line.
+function rideSide(o){
+  const half=C.hw+o.r;
+  return -Math.max(Math.min(.82,half*.34),half-1.4);
+}
+const behindRider={};
+function pose(r,s,dt,v,cad){
+  const a=at(s,o1),b=at(s+3,o2),c=at(s-3,behindRider),offset=rideSide(a);
+  r.root.position.set(a.x-a.dz*offset,a.y+.005,a.z+a.dx*offset);
+  r.root.rotation.order='YXZ';
+  const taper=(rideSide(b)-rideSide(c))/Math.max(3,Math.min(s,3)+Math.min(C.len-s,3));
+  let ty=Math.atan2(a.dx,a.dz)-Math.atan(taper),yr=0;
+  if(r===rider){if(yaw===null||app.snap||dt===0)yaw=ty;const df=((ty-yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI,st=df*(1-Math.exp(-dt*9));yaw+=st;yr=dt>0?st/dt:0;ty=yaw}r.root.rotation.y=ty;r.root.rotation.x=-Math.atan(a.g);
   if(r===rider){const L=Math.max(-.36,Math.min(.36,Math.atan(-yr*v/9.8)));lean+=(L-lean)*Math.min(1,dt*2.6)}r.step(dt,v,cad,a.g,r===rider?lean:0);return a}
 /* 脚の回転：実測rpmがあればそれを、無ければ出力と勾配から推定（画面のrpm表示には使わない） */
 let legCad=0;
@@ -323,7 +338,7 @@ function notifyRide(){
   if(app.t-(app.ann||-9)>12&&app.s>120){const a=V.an.find(a=>!a.done&&a.s>app.s+5&&a.s<app.s+110);if(a){V.an.forEach(b=>{if(b.t===a.t)b.done=1});app.ann=app.t;toast('この近く：'+a.t)}}
 }
 function hud(){const a=at(app.s,o1),g=a.g*100;$('nw').textContent=app.pw|0;$('nv').textContent=(app.v*3.6).toFixed(0);$('nc').textContent=app.cad==null?'–':app.cad|0;$('ng').textContent=Math.abs(g).toFixed(0)+'%';$('dn').textContent=g>.5?'上り':g<-.5?'下り':'平坦';
-  $('nd').textContent=(app.s/1000).toFixed(2);$('ne').textContent=Math.round(a.y);$('nt').textContent=fmt(app.t);const hr=app.source==='trainer'?senVal('hr'):null;$('nh').parentNode.hidden=hr==null;$('mini').style.marginTop=hr==null?'':'34px';if(hr!=null)$('nh').textContent=hr;const av=app.t>20?(app.s-app.s0)/app.t:0;$('eta').textContent=av>.8?`あと ${Math.max(1,Math.round((C.len-app.s)/av/60))}分`:`残り ${((C.len-app.s)/1000).toFixed(1)}km`;minimap();cyclo();profile($('prof'),app.s);
+  $('nd').textContent=(app.s/1000).toFixed(2);$('ne').textContent=Math.round(a.y);$('nt').textContent=fmt(app.t);const hr=app.source==='trainer'?senVal('hr'):null;$('nh').parentNode.hidden=hr==null;$('mini').style.marginTop=hr==null?'':'34px';if(hr!=null)$('nh').textContent=hr;const av=app.t>20?(app.s-app.s0)/app.t:0;const left=Math.max(0,C.len-app.s);$('eta').textContent=left<1000?`残り ${Math.ceil(left)}m`:av>.8?`あと ${Math.max(1,Math.round((C.len-app.s)/av/60))}分`:`残り ${((C.len-app.s)/1000).toFixed(1)}km`;minimap();cyclo();profile($('prof'),app.s);
   if(app.best){const i=app.best.p.findIndex(q=>q>=app.s),d=(i<0?app.best.p.length:i)-app.t;$('gho').replaceChildren(Object.assign(document.createElement('small'),{textContent:'自己ベスト比 '}),(d>=0?'−':'+')+fmt(Math.abs(d)))}}
 function ghostStep(dt){if(!app.best||app.st!=='ride')return;const p=app.best.p,i=Math.min(p.length-2,app.t|0),s=i<0?0:Math.min(p[p.length-1],mix(p[i],p[i+1],Math.min(1,app.t-i))),v=(p[i+1]-p[i])||0;ghost.root.visible=Math.abs(s-app.s)>2.5||0;pose(ghost,s,dt,v,v?80:0);ghost.root.position.x-=o1.dz*1;ghost.root.position.z+=o1.dx*1}
 async function finish(full){

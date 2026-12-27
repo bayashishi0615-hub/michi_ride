@@ -112,13 +112,32 @@ async function makeCourse(id,name,ll,hw,eles,note){
   resetMapTasks();
   const epoch=mapEpoch;
   const m=ll[ll.length>>1];setOrigin(m[0],m[1]);
-  const P=ll.map(p=>toXZ(...p)),xs=[],zs=[],es=[];let left=0;
-  for(let i=1;i<P.length;i++){const[a,b]=P[i-1],[c,d]=P[i],L=Math.hypot(c-a,d-b);if(L<.01)continue;
-    if(xs.length*DS+L>120005)throw Error('コースは120km以内にしてください');
-    let t=left;
-    for(;t<L;t+=DS){xs.push(mix(a,c,t/L));zs.push(mix(b,d,t/L));if(eles)es.push(mix(eles[i-1],eles[i],t/L))}left=t-L}
-  if(xs.length<20)throw Error('短すぎます');
-  const x=gauss(xs,1.6),z=gauss(zs,1.6),n=x.length;
+  // Divide the *entire* line into almost 5 m intervals, including both pins.
+  // Fixed forward stepping used to lose the last few metres of every course.
+  const P=ll.map(p=>toXZ(...p)),dist=new Float64Array(P.length);
+  for(let i=1;i<P.length;i++)
+    dist[i]=dist[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);
+  const total=dist.at(-1);
+  if(!Number.isFinite(total)||total>120005)throw Error('コースは120km以内にしてください');
+  if(total<95)throw Error('短すぎます');
+  const n=Math.ceil(total/DS)+1;
+  const xs=new Float64Array(n),zs=new Float64Array(n),es=new Float64Array(n);
+  let j=1;
+  for(let i=0;i<n;i++){
+    const d=i===n-1?total:i*total/(n-1);
+    while(j<P.length-1&&(dist[j]<d||dist[j]<=dist[j-1]))j++;
+    const f=(d-dist[j-1])/(dist[j]-dist[j-1]||1);
+    xs[i]=mix(P[j-1][0],P[j][0],f);zs[i]=mix(P[j-1][1],P[j][1],f);
+    if(eles)es[i]=mix(eles[j-1],eles[j],f);
+  }
+  const x=gauss(xs,1.3),z=gauss(zs,1.3);
+  for(let i=0;i<n;i++){
+    // Round turns without clipping the inside of a hairpin. Pin the endpoints
+    // and ease into the filter over the first and last few samples.
+    const delta=Math.hypot(x[i]-xs[i],z[i]-zs[i]);
+    const f=Math.min(1,2.35/(delta||1))*smooth(0,3,Math.min(i,n-1-i));
+    x[i]=mix(xs[i],x[i],f);z[i]=mix(zs[i],z[i],f);
+  }
   // Sample each tile as soon as it loads. A long route can span more tiles
   // than the render cache, which must never flatten the start of a climb.
   if(!eles){
@@ -272,12 +291,86 @@ function leafAtlas(){const S=512,c=cv(S*2,S),g=c.getContext('2d'),r=rng(7);
   for(let y=24;y<495;y+=6){const w=(9+(y/495)*195)*(.72+.28*Math.abs(Math.sin(y*.11)));for(let i=0;i<w/1.5;i++){const x=S+256+(r()*2-1)*w,L=38+r()*130*(1-y/1000)+Math.sin(y*.11)*18;g.strokeStyle=`rgb(${L*.86|0},${L|0},${L*.78|0})`;g.lineWidth=1.4+r()*1.8;g.beginPath();g.moveTo(x,y);g.lineTo(x+(x-S-256)*.07+(r()-.5)*9,y+7+r()*12);g.stroke()}}
   return tex(c)}
 function grassTex(){const c=cv(256,128),g=c.getContext('2d'),r=rng(3);for(let i=0;i<150;i++){const x=r()*256,h=40+r()*80,L=90+r()*150;g.strokeStyle=`rgb(${L*.9|0},${L|0},${L*.62|0})`;g.lineWidth=1.6+r()*2.4;g.beginPath();g.moveTo(x,128);g.quadraticCurveTo(x+(r()-.5)*10,128-h*.6,x+(r()-.5)*40,128-h);g.stroke()}return tex(c)}
-function roadTex(){const X=1024,c=cv(X),g=c.getContext('2d'),r=rng(5);g.fillStyle='#58595a';g.fillRect(0,0,X,X);
-  for(let i=0;i<90000;i++){const L=48+r()*r()*130,q=.8+r()*2.2;g.fillStyle=`rgba(${L},${L},${L+2},.55)`;g.fillRect(r()*X,r()*X,q,q)}
-  for(let i=0;i<30;i++){g.fillStyle=r()<.5?'rgba(20,20,22,.05)':'rgba(190,188,180,.045)';g.beginPath();g.ellipse(r()*X,r()*X,30+r()*130,20+r()*90,r()*3,0,7);g.fill()}
-  for(const f of [.27,.73]){const x=X*f,q=g.createLinearGradient(x-70,0,x+70,0);q.addColorStop(0,'rgba(22,22,24,0)');q.addColorStop(.5,'rgba(22,22,24,.17)');q.addColorStop(1,'rgba(22,22,24,0)');g.fillStyle=q;g.fillRect(x-70,0,140,X)}
-  for(let k=0;k<7;k++){let x=r()*X,y=r()*X*.8;g.strokeStyle='rgba(24,24,26,.7)';g.lineWidth=1.4+r()*1.8;g.beginPath();g.moveTo(x,y);const v=r()<.5;for(let i=0;i<22;i++)g.lineTo(x+=v?r()*16-8:r()*16,y+=v?r()*17:r()*12-6);g.stroke()}
-  return tex(c,1)}
+/* One seamless 4.2 m patch. Mipmaps filter the chips at grazing angles.
+   Keep the texture in world metres; wheel tracks follow the actual lanes. */
+function roadTex(){
+  const size=512,c=cv(size),ctx=c.getContext('2d'),r=rng(5);
+  const img=ctx.createImageData(size,size),rgba=img.data;
+  const grain=new Float32Array(size*size);
+  // Periodic aggregate at three scales; marks never repeat at a lane boundary.
+  for(const [step,amplitude] of [[2,33],[8,15],[32,10]]){
+    const count=size/step,field=Float32Array.from({length:count*count},()=>r()-.5);
+    for(let y=0,l=0;y<size;y++){
+      const row=(y/step|0)*count,next=(row+count)%field.length,t=smooth(0,step,y%step);
+      for(let x=0;x<size;x++,l++){
+        const i=x/step|0,j=(i+1)%count,f=smooth(0,step,x%step);
+        grain[l]+=amplitude*mix(mix(field[row+i],field[row+j],f),mix(field[next+i],field[next+j],f),t);
+      }
+    }
+  }
+  for(let i=0,j=0;i<grain.length;i++,j+=4){
+    const chip=r(),tone=88+grain[i]+(r()-.5)*35+(chip<.045?-28:chip>.955?37:0);
+    rgba[j]=tone;rgba[j+1]=tone+1;rgba[j+2]=tone+2;rgba[j+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+  return tex(c,1);
+}
+// Share the asphalt and paint detail across every route, including side roads.
+// Existing weather controls drive diffuse.r. Wet surfaces catch more sky.
+function createPavement(){
+  const surface=roadTex(),road=new THREE.MeshLambertMaterial({map:surface});
+  W.road.map?.dispose();
+  W.road.map=W.paint.map=surface;
+  for(const m of [road,W.road,W.paint]){
+    const main=m===road,paint=m===W.paint;
+    m.customProgramCacheKey=()=>main?'pave-main':paint?'pave-line':'pave-side';
+    m.onBeforeCompile=shader=>{
+      shader.uniforms.paveSky=FOG;
+      const vary='varying vec3 pavPos; varying vec2 pavCoord;'+(main?'varying vec2 pavEdge;':'');
+      shader.vertexShader=vary+(main?'attribute vec2 edgeData;':'')+'\n'+
+        shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+          pavPos=position; pavCoord=uv;
+          ${main?'pavEdge=edgeData;':''}
+        `);
+      const coat=paint?`
+        // Slightly worn off-white thermoplastic. Reduce shimmer from subpixel
+        // strips in low-resolution views, without a transparent draw pass.
+        vec2 span=max(fwidth(pavCoord),vec2(.0001));
+        vec2 inset=min(pavCoord,1.-pavCoord);
+        vec2 edge=clamp(.52+inset/span,vec2(.52),vec2(1.));
+        float worn=smoothstep(.024,.118,stone.r);
+        diffuseColor.rgb*=mix(.64,.92,worn)*mix(.68,1.,edge.x*edge.y);
+      `:`
+        vec2 p=pavPos.xz;
+        float macro=ns(p*.081)*.60+ns(p*.54)*.40;
+        float rain=clamp((1.-${main?'diffuse.r':'diffuse.r/.1845'})*${main?'2.63':'1.68'},0.,1.);
+        vec3 base=stone*(.80+.37*macro);
+        ${main?`
+          float d=(1.-abs(pavEdge.x))*pavEdge.y;
+          float track=abs(fract(pavCoord.x)-.5);
+          float ruts=1.-smoothstep(.027,.158,abs(track-.235));
+          float drift=sin(pavCoord.y*.86+1.)*.5+.5;
+          float clear=1.-smoothstep(.18,.70,fwidth(pavCoord.x));
+          base*=1.-(.165+.095*drift)*ruts*clear;
+          base*=1.-.08*(1.-smoothstep(0.,.009,abs(track-.5)))*clear;
+          base+=vec3(.031,.026,.017)*(1.-smoothstep(.1,.72,d))*(.65+macro);
+          base*=.66+.34*smoothstep(.01,.17,d);
+        `:''}
+        diffuseColor.rgb=base*mix(1.,.62,rain);
+      `;
+      shader.fragmentShader=vary+'uniform vec3 paveSky;\n'+(paint?'':NOISE)+'\n'+
+        shader.fragmentShader.replace('#include <map_fragment>',`
+          vec3 stone=texture2D(map,pavPos.xz/4.2).rgb;
+          ${coat}`);
+      if(!paint)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 dirToEye=normalize(cameraPosition-pavPos);
+        float sky=1.-clamp(dirToEye.y,0.,1.);
+        outgoingLight+=paveSky*(.017+rain*(.078+.086*macro))*sky*sky*sky;
+        #include <opaque_fragment>`);
+    };
+  }
+  return road;
+}
 function petalTex(t){const c=cv(1024,512),g=c.getContext('2d');g.drawImage(t.image,0,0);const d=g.getImageData(0,0,1024,512),p=d.data;for(let i=0;i<p.length;i+=4){const L=Math.min(255,120+p[i+1]*.72);p[i]=p[i+1]=p[i+2]=L}g.putImageData(d,0,0);return tex(c)}
 const T={leaf:leafAtlas(),grass:grassTex(),road:null};
 function flatN(m,wind){m.onBeforeCompile=s=>{s.uniforms.wt=TIME;
@@ -310,18 +403,20 @@ function inst(g,mat,list,shadow,c0){if(!list.length)return null;const m=new THRE
   list.forEach((t,i)=>{m.setMatrixAt(i,m4.compose(v1.set(t[0],t[1],t[2]),qt.setFromAxisAngle(UP,t[4]),v2.set(t[3],t[5]||t[3],t[6]||t[3])));if(t[7])m.setColorAt(i,col.setRGB(...t[7],c0||THREE.SRGBColorSpace))});
   m.castShadow=!!shadow;m.receiveShadow=true;m.computeBoundingSphere();return m}
 function ribbon(s0,s1,off0,off1,dy0,dy1,vscale){
-  const p=[],n=[],u=[],ix=[],K=Math.max(1,Math.round((s1-s0)/2.5));
+  const p=[],n=[],u=[],edgeData=[],ix=[];
   const edge=(s,lanes)=>{
-    const o=at(s),rx=-o.dz,rz=o.dx,q0=off0-o.r,q1=off1+o.r;
+    const o=at(s),rx=-o.dz,rz=o.dx,q0=off0-o.r,q1=off1+o.r,hw=(q1-q0)*.5;
     p.push(o.x+rx*q0,o.y+dy0,o.z+rz*q0,o.x+rx*q1,o.y+dy1,o.z+rz*q1);
-    n.push(0,1,0,0,1,0);u.push(0,s/vscale,lanes,s/vscale);
+    const inv=1/Math.hypot(1,o.g),nx=-o.dx*o.g*inv,nz=-o.dz*o.g*inv;
+    n.push(nx,inv,nz,nx,inv,nz);
+    u.push(0,s/vscale,lanes,s/vscale);
+    edgeData.push(-1,hw,1,hw);
   };
-  // One pair of tyre tracks per lane. At a transition, duplicate only
-  // the boundary vertices so the texture never stretches across lanes.
+  // Keep the 2.5 m sample grid identical to the painted lines and curbs.
+  // Duplicate the boundary vertices when the number of lanes changes.
   let previous=0;
-  for(let i=0;i<K;i++){
-    const s=s0+(s1-s0)*i/K,e=s0+(s1-s0)*(i+1)/K;
-    const lanes=at((s+e)/2).road.lanes;
+  for(let s=s0;s<s1;s+=2.5){
+    const e=Math.min(s1,s+2.5),lanes=at((s+e)/2).road.lanes;
     if(previous!==lanes)edge(s,lanes);
     previous=lanes;
     const b=p.length/3-2;
@@ -331,12 +426,13 @@ function ribbon(s0,s1,off0,off1,dy0,dy1,vscale){
   const g=new THREE.BufferGeometry;
   g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
   g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
+  g.setAttribute('edgeData',new THREE.Float32BufferAttribute(edgeData,2));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));g.setIndex(ix);
   return g;
 }
 const brk=()=>new Promise(r=>setTimeout(r));
 async function seg(k){const S={k,o:null,done:0};segs.set(k,S);const c0=C,s0=k*SEG,s1=Math.min(C.len,s0+SEG),a=at((s0+s1)/2),alive=()=>C===c0&&segs.get(k)===S,g=S.o=new THREE.Group;side.add(g);
-  {const rd=new THREE.Mesh(ribbon(s0,s1+.05,-C.hw,C.hw,0,0,9),M.road);rd.receiveShadow=true;g.add(rd)}
+  {const rd=new THREE.Mesh(ribbon(s0,s1,-C.hw,C.hw,0,0,9),M.road);rd.receiveShadow=true;g.add(rd)}
   if(C.bridges?.some(b=>b.s1>s0&&b.s0<s1)){
     const frame=new Mesher;bridgeMesh(frame,s0,s1);frame.out(g);
   }
@@ -395,5 +491,5 @@ function roadside(s,ahead=560){const a=Math.max(0,Math.floor((s-110)/SEG)),b=Mat
   }
   farBridges(s);
 }
-function resetWorld(){[...segs.values()].forEach(killSeg);[...nodes.values()].forEach(killNode);if(M.road){M.road.map?.dispose();M.road.dispose()}
-  sweepSigns(true);M.road=new THREE.MeshLambertMaterial({map:roadTex()})}
+function resetWorld(){[...segs.values()].forEach(killSeg);[...nodes.values()].forEach(killNode);
+  sweepSigns(true);M.road??=createPavement()}

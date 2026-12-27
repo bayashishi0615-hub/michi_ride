@@ -1,4 +1,4 @@
-/* 地図からルートを作る。コースを選ぶまでは標高や沿道を取得しない。 */
+/* 地図からルートを作る。折り返し候補は、ゴール付近の水域や建物を調べる。 */
 let map, activeLayer, pts=[], marks=[], line, found=null, seq=0, locationName='';
 let nextRoute=0,routingTimer,routeAbort,searchId=0,tileTimer;
 
@@ -99,44 +99,72 @@ function route(){
   routingTimer=setTimeout(()=>findRoute(me),Math.max(350,nextRoute-performance.now()));
 }
 async function findRoute(me){
-  if(me!==seq||!mapAllowed()||$('mapv').hidden)return;
-  nextRoute=performance.now()+1100;
-  const request=routeAbort=new AbortController(),timeout=setTimeout(()=>request.abort(),12000);
+  const current=()=>me===seq&&mapAllowed()&&!$('mapv').hidden;
+  if(!current())return;
+  const request=routeAbort=new AbortController(),pins=pts.slice();
+  const positions=pins.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)).join(';');
+  const url='https://routing.openstreetmap.de/routed-'+set.proj+'/route/v1/driving/'+positions+
+    '?overview=full&geometries=geojson&continue_straight=true';
+  const query=async bearing=>{
+    // Share the request limit with drags, undo, rerouting and retries.
+    while(nextRoute>performance.now())await new Promise(ok=>setTimeout(ok,nextRoute-performance.now()));
+    if(!current()||request.signal.aborted)throw Error('cancel');
+    nextRoute=performance.now()+1100;
+    const blanks=';'.repeat(pins.length-1);
+    const extra=bearing==null?'':'&bearings='+blanks+bearing+',38&radiuses='+blanks+'32';
+    const timer=setTimeout(()=>request.abort(),bearing==null?12000:4600);
+    try{
+      const res=await fetch(url+extra,{signal:request.signal,credentials:'omit',referrerPolicy:'origin'});
+      if(res.status===429)nextRoute=performance.now()+10000;
+      if(!res.ok)throw Error('routing');
+      return rideRoute(await res.json(),pins);
+    }finally{clearTimeout(timer)}
+  };
   try{
-    const positions=pts.map(p=>p[1].toFixed(6)+','+p[0].toFixed(6)).join(';');
-    const r=await fetch('https://routing.openstreetmap.de/routed-'+set.proj+'/route/v1/driving/'+positions+
-      '?overview=full&geometries=geojson&continue_straight=true',{signal:request.signal,credentials:'omit',referrerPolicy:'origin'});
-    if(me!==seq)return;
-    if(r.status===429)nextRoute=performance.now()+10000;
-    if(!r.ok)throw Error('routing');
-    const j=await r.json();if(me!==seq)return;
-    const R=j.routes?.[0],coords=R?.geometry?.coordinates;
-    if(j.code!=='Ok'||!Array.isArray(coords)||coords.length<2||!Number.isFinite(R.distance))throw Error('routing');
-    if(R.distance<150||R.distance>120000){
-      mapStatus('!',R.distance<150?'もう少し遠くにゴールを置いてください':'120 km以内の道を選んでください','ピンをドラッグして変更できます。');
+    const base=await query();
+    if(!current())return;
+    let match=finishOnPass(base);
+    if(!match){
+      const bearing=alternateBearing(base);
+      if(bearing!=null){
+        mapStatus('…','ゴール側の道を確認中','反対車線への折り返しを確認しています。');
+        try{
+          const other=await query(bearing);
+          if(acceptAlternate(base,other))match={ll:other.ll,d:other.d,adjusted:true};
+        }catch(_){} // Keep the valid original answer on an optional lookup failure.
+      }
+    }
+    if(!current())return;
+    if(match&&!await checkFinish(base,match))match=null;
+    if(!current())return;
+    const {ll,d}=match||base;
+    if(d<150||d>120000){
+      mapStatus('!',d<150?'もう少し遠くにゴールを置いてください':'120 km以内の道を選んでください','ピンをドラッグして変更できます。');
       return;
     }
-    if(coords.some(p=>!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])||
-       p[1]<20||p[1]>46||p[0]<122||p[0]>154)){
-      mapStatus('!','日本国内の道を選んでください','地理院の標高データがある範囲で走れます。');return;
+    if(match){
+      // Use the same endpoint for the visible G marker, the reverse/extend
+      // actions, the preview, the stored course and the ride itself.
+      pts[pts.length-1]=ll.at(-1).slice();
+      marks.at(-1).setLatLng(pts.at(-1));
     }
-    const ll=coords.map(([lon,lat])=>[lat,lon]);
     line=L.layerGroup([
       L.polyline(ll,{color:'#fff',weight:10,opacity:.95,interactive:false}),
       L.polyline(ll,{color:'#085cc8',weight:6,opacity:.96,interactive:false})
     ]).addTo(map);
-    // Keep the start in view even when the goal was selected after a search.
     const bounds=L.latLngBounds(ll).extend(L.latLngBounds(pts));
     if(!map.getBounds().contains(bounds)){
       map.fitBounds(bounds,{paddingTopLeft:[32,76],paddingBottomRight:[54,42],animate:false,maxZoom:17});
     }
-    found={ll,d:R.distance};
-    const dist=R.distance<1000?Math.round(R.distance)+' m':(R.distance/1000).toFixed(1)+' km';
-    mapStatus('✓',dist+' のルート','ピンを動かすか、次の地点をタップして延長できます。');
+    found={ll,d};
+    const dist=courseDistance(d);
+    mapStatus('✓',dist+' のルート',match?'折り返さず、指定した地点の横でゴールします。':'ピンを動かすか、次の地点をタップして延長できます。');
     $('mg').disabled=false;
-  }catch(_){
-    if(me===seq)mapStatus('!','経路が見つかりません','地点を道路上に移すか、時間をおいて再試行してください。',true);
-  }finally{clearTimeout(timeout)}
+  }catch(err){
+    if(!current())return;
+    if(err.message==='outside')mapStatus('!','日本国内の道を選んでください','地理院の標高データがある範囲で走れます。');
+    else mapStatus('!','経路が見つかりません','地点を道路上に移すか、時間をおいて再試行してください。',true);
+  }
 }
 $('retryRoute').onclick=route;
 $('mu').onclick=()=>{pts.pop();route()};
@@ -169,11 +197,10 @@ $('sf').onsubmit=async e=>{
 };
 $('mg').onclick=()=>{
   const f=found;if(!f||loadingCourse)return;
-  const k=Math.ceil(f.ll.length/4000);
-  const ll=f.ll.filter((_,i)=>i%k===0||i===f.ll.length-1).map(p=>p.map(v=>+v.toFixed(6)));
+  const ll=compactRoute(f.ll).map(p=>p.map(v=>+v.toFixed(6)));
   const existing=store.get('courses',[]).find(d=>d.id.startsWith('c')&&d.ll.length===ll.length&&
     ll.every((p,i)=>p[0]===d.ll[i][0]&&p[1]===d.ll[i][1]));
-  const d=existing||{id:'c'+Date.now().toString(36),name:(locationName||'マイルート')+' '+(f.d/1000).toFixed(1)+' km',
+  const d=existing||{id:'c'+Date.now().toString(36),name:(locationName||'マイルート')+' '+courseDistance(f.d),
     note:'地図で選んだ道',hw:2.2,ll};
   if(!store.validCourse(d))return ask('この道を走れません','地点を動かして、150 m〜120 kmの経路にしてください。');
   closeAll();openCourse(d);

@@ -1,5 +1,24 @@
 /* 橋と水域。路面は橋の縦断線を使い、その下の地面は標高タイルのままにする。 */
 const SEA=2, FRESH=1;
+// Keep only nearby centre lines from the overview. A long ride can cross
+// dozens of z14 tiles, beyond the budget for full street-level geometry.
+function nearbyOverview(points){
+  if(!V.roadCells){
+    V.roadCells=new Set();
+    for(let i=0;i<C.n;i+=10){
+      const a=Math.floor(C.x[i]/120),b=Math.floor(C.z[i]/120);
+      for(let u=a-1;u<=a+1;u++)for(let v=b-1;v<=b+1;v++)V.roadCells.add(u+','+v);
+    }
+  }
+  for(let i=1;i<points.length;i++){
+    const [x,z]=points[i-1],[X,Z]=points[i],n=Math.ceil(Math.hypot(X-x,Z-z)/65)||1;
+    for(let j=0;j<=n;j++){
+      const a=Math.floor(mix(x,X,j/n)/120),b=Math.floor(mix(z,Z,j/n)/120);
+      if(V.roadCells.has(a+','+b))return true;
+    }
+  }
+  return false;
+}
 function hydroTile(z,x,y,T){
   const scale=2**z,project=([u,v])=>[((x+u)/scale-O.u)*O.k,((y+v)/scale-O.v)*O.k];
   const water=[],ways=[];
@@ -20,7 +39,11 @@ function hydroTile(z,x,y,T){
     const code=+f.a.vt_code,state=f.a.vt_state||'';
     const structure=/トンネル/.test(state)||[2704,2714,2724,2734].includes(code)?-1:
       /橋|高架/.test(state)||[2703,2713,2723,2733].includes(code)?1:0;
-    if(structure)for(const g of f.r)if(g.length>=2)ways.push({p:g.map(project),structure,w:WD(f.a.vt_rnkwidth)});
+    if(structure||z===14)for(const g of f.r)if(g.length>=2){
+      const p=g.map(project),w=WD(f.a.vt_rnkwidth);
+      if(structure)ways.push({p,structure,w});
+      if(z===14&&structure>=0&&nearbyOverview(p))(V.overviewRoads??=[]).push({p,w});
+    }
   }
   (V.hydro??=new Map).set(z+'/'+x+'/'+y,{water,ways});
 }

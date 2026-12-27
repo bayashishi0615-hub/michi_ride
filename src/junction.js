@@ -22,31 +22,52 @@ function approach(road,dir,w){
   const cut=(2*road.split/road.lanes-1)*w;
   return dir>0?[-w,cut-.1]:[cut+.1,w];
 }
+// Keep paint inside the curb channel. Follow variable width, grade and
+// heading on both edges of the stripe instead of painting a rigid rectangle.
+const paintMargin=(p,sd)=>(sd<0?p.L:p.R) ? .47 : .28;
 function stopLine(M,s,e){
-  const a=at(s),b=at(s+e*.45),limits=approach(a.road,-e,C.hw+a.r-.28);
-  if(!limits)return;
-  const [l,r]=limits;
-  M.quad('paint',lat(a,1,l,.016),lat(b,1,l,.016),lat(b,1,r,.016),lat(a,1,r,.016),0,0,1,1,WHT);
+  if(s<.5||s>C.len-.5||mGap(s,0,-.4))return;
+  const a=at(s),b=at(s+e*.45);
+  const bounds=p=>{
+    const hw=C.hw+p.r,limits=approach(p.road,-e,hw);
+    if(!limits)return null;
+    return [Math.max(-hw+paintMargin(p,-1),limits[0]),Math.min(hw-paintMargin(p,1),limits[1])];
+  };
+  const A=bounds(a),B=bounds(b);
+  if(!A||!B)return;
+  M.quad('paint',lat(a,1,A[0],.016),lat(b,1,B[0],.016),lat(b,1,B[1],.016),lat(a,1,A[1],.016),0,0,1,1,WHT);
 }
-function zebra(M,s,w){
-  for(let d=-w+.3;d<w-.35;d+=.9){
-    const a=at(s-1.6),b=at(s+1.6);
-    M.quad('paint',lat(a,1,d,.016),lat(b,1,d,.016),lat(b,1,d+.45,.016),lat(a,1,d+.45,.016),0,0,1,1,WHT);
+function zebra(M,s){
+  if(s<1.6||s>C.len-1.6)return;
+  const P=[at(s-1.6),at(s),at(s+1.6)];
+  const half=Math.min(...P.map(p=>C.hw+p.r-((p.L||p.R) ? .5 : .33)));
+  const n=Math.max(1,Math.floor((half*2+.45)/.9));
+  for(let j=0;j<n;j++){
+    const d=(j-(n-1)*.5)*.9;
+    for(let k=1;k<P.length;k++){
+      const a=P[k-1],b=P[k];
+      M.quad('paint',lat(a,1,d-.225,.016),lat(b,1,d-.225,.016),lat(b,1,d+.225,.016),lat(a,1,d+.225,.016),0,0,1,1,WHT);
+    }
   }
-  for(const e of[-1,1])stopLine(M,s+e*3.8,e);
+  // For a pair of crossings flanking a junction, stop on the outer sides.
+  for(const e of[-1,1]){
+    if(crossings().some(c=>(c-s)*e>0&&(c-s)*e<32&&mGap((s+c)*.5,0,3)))continue;
+    stopLine(M,s+e*3.8,e);
+  }
 }
 /* 車道の線 */
 function lines(M,k,s0,s1){for(const m of mouths()){m.cw=null;for(const q of V.osm?.sx||[]){const a=(q.x-m.x)*m.dx+(q.z-m.z)*m.dz,b=-(q.x-m.x)*m.dz+(q.z-m.z)*m.dx;if(a>.3&&a<13&&Math.abs(b)<m.w/2+2){m.cw=Math.max(2.2,a);break}}}const X=crossings(),nx=(s,d)=>X.some(c=>Math.abs(c-s)<d),sg=s=>(V.osm?.sig||[]).some(q=>Math.abs(q.s-s)<34),st=2.5;
   const ln=(a,b,d,w,c)=>{const p=at(a),q=at(b);M.quad('paint',lat(p,1,d(p)-w,.012),lat(q,1,d(q)-w,.012),lat(q,1,d(q)+w,.012),lat(p,1,d(p)+w,.012),0,0,1,1,c)};
-  for(let i=Math.ceil(s0/st-1e-6);i*st<s1-.01;i++){const s=i*st,e=Math.min(C.len,s+st),mid=s+st/2,o=at(mid),w=C.hw+o.r;if(w>1.72)for(const sd of[-1,1]){const g=mGap(mid,sd,.2);if(nx(mid,2.6)||(!g&&(V.mj||[]).some(m=>m.side===sd&&!m.sh&&m.w>=3.4&&Math.abs(m.s-mid)<m.w/2/m.sn+m.R-1)))continue;{const h=sd*(w+.15);if(cutAt(o.x-o.dz*h,o.z+o.dx*h,o.dx,o.dz,-1,-.25,.985))if(!g)continue}const D=p=>sd*(C.hw+p.r-(o.e>1.5?.12:.28));if(!g)ln(s,e,D,.075,WHT);else if(g.w<4.4&&!g.cw)for(let t=0;t<2;t++)ln(s+t*1.25,s+t*1.25+.6,D,.075,WHT)}
+  for(let i=Math.ceil(s0/st-1e-6);i*st<s1-.01;i++){const s=i*st,e=Math.min(C.len,s+st),mid=s+st/2,o=at(mid),w=C.hw+o.r;if(w>1.72)for(const sd of[-1,1]){const g=mGap(mid,sd,.2);if(nx(mid,2.6)||(!g&&(V.mj||[]).some(m=>m.side===sd&&!m.sh&&m.w>=3.4&&Math.abs(m.s-mid)<m.w/2/m.sn+m.R-1)))continue;{const h=sd*(w+.15);if(cutAt(o.x-o.dz*h,o.z+o.dx*h,o.dx,o.dz,-1,-.25,.985))if(!g)continue}const D=p=>sd*(C.hw+p.r-paintMargin(p,sd));if(!g)ln(s,e,D,.075,WHT);else if(g.w<4.4&&!g.cw)for(let t=0;t<2;t++)ln(s+t*1.25,s+t*1.25+.6,D,.075,WHT)}
     const {lanes,split}=o.road;
     if(lanes<2||w*2<lanes*2.15)continue;
     const gap=mGap(mid,0,1.5);
     if((gap&&gap.w>=4)||nx(mid,4.4))continue;
     const solid=sg(mid)||X.some(c=>Math.abs(c-mid)<26);
     for(let j=1;j<lanes;j++){
-      if(!solid&&!(j===split&&lanes>2)&&i%4>=2)continue;
-      ln(s,e,p=>(2*j/lanes-1)*(C.hw+p.r),.075,WHT);
+      const restricted=j===split&&o.road.noPass;
+      if(!restricted&&!solid&&!(j===split&&lanes>2)&&i%4>=2)continue;
+      ln(s,e,p=>(2*j/lanes-1)*(C.hw+p.r),.075,restricted?YEL:WHT);
     }
   }
 }
@@ -64,14 +85,14 @@ function junctions(M,I,k,s0,s1,g){const hw=C.hw,O2=V.osm,inS=s=>s>=s0&&s<s1,W1=[
     if(m.road.flow<=0&&m.w>=2.8&&(sig||stop||m.cw!=null||(set.est&&minor&&w>2.3))){M.quad('paint',P(a0,off-cw),P(a0,off+cw),P(a0+.45,off+cw),P(a0+.45,off-cw),0,0,1,1,WHT);if(!sig&&(stop||set.est&&w>2.3)&&m.w>3.2){const t=Math.min(.85,cw*.85);M.quad('tom',P(a0+1,off+t),P(a0+1,off-t),P(a0+4.4,off-t),P(a0+4.4,off+t),1,1,0,0,W1)}}
     for(let j=1;j<m.road.lanes;j++){
       const d=(2*j/m.road.lanes-1)*hh;
-      M.quad('paint',P(a0,d-.075),P(a0,d+.075),P(a0+14,d+.075),P(a0+14,d-.075),0,0,1,1,WHT);
+      M.quad('paint',P(a0,d-.075),P(a0,d+.075),P(a0+14,d+.075),P(a0+14,d-.075),0,0,1,1,j===m.road.split&&m.road.noPass?YEL:WHT);
     }
     if(stop&&m.road.flow<=0){const s=P(a0,-(hh+.5),0),q=[s[0],s[1]-.3,s[2]];if(nearest(s[0],s[2])[0]>hw+.4&&!blocked2(s[0],s[2])){bar(M,'steel',q,[s[0],s[1]+2.75,s[2]],.032,[.82,.83,.83]);const t=.42,a=(u,h)=>[s[0]+nxx*u+m.dx*.05,s[1]+h,s[2]+nzz*u+m.dz*.05];M.quad('sign',a(t,1.95),a(-t,1.95),a(-t,2.79),a(t,2.79),0,0,1,1,W1)}}}
-  for(const s of crossings())if(inS(s))zebra(M,s,hw+at(s).r);
+  for(const s of crossings())if(inS(s))zebra(M,s);
   /* 信号の手前の停止線（横断歩道が無いとき） */
-  for(const q of O2?.sig||[]){if(!inS(q.s))continue;const X=crossings(),mw=Math.max(4,...mouths().filter(m=>Math.abs(m.s-q.s)<20).map(m=>m.w));for(const e of[-1,1]){const s=q.s+e*(mw/2+3.5);if(s<2||s>C.len-2||X.some(c=>Math.abs(c-s)<9))continue;stopLine(M,s,e)}}
+  for(const q of O2?.sig||[]){if(!inS(q.s))continue;const X=crossings();if(X.some(c=>Math.abs(c-q.s)<5))continue;const mw=Math.max(4,...mouths().filter(m=>Math.abs(m.s-q.s)<20).map(m=>m.w));for(const e of[-1,1]){const s=q.s+e*(mw/2+3.5);if(s<2||s>C.len-2||X.some(c=>Math.abs(c-s)<9))continue;stopLine(M,s,e)}}
   /* 車線ごとの矢印 */
-  for(const t of O2?.turn||[])for(const d of[9,30]){const s=t.dir>0?t.s1-d:t.s0+d;if(!inS(s)||s<t.s0||s>t.s1)continue;const o=at(s),w=hw+o.r,n=t.L.length,limits=approach(o.road,t.dir,w);
+  for(const t of O2?.turn||[])for(const d of[9,30]){const s=t.dir>0?t.s1-d:t.s0+d;if(!inS(s)||s<Math.max(2.5,t.s0)||s>Math.min(C.len-2.5,t.s1)||mGap(s,0,2)||crossings().some(c=>Math.abs(c-s)<6.5))continue;const o=at(s),w=hw+o.r,n=t.L.length,limits=approach(o.road,t.dir,w);
     if(!limits||n>o.road.lanes||!o.road.split&&!o.road.flow)continue;
     const lw=(limits[1]-limits[0])/n;if(lw<1.9)continue;
     t.L.forEach((l,i)=>{if(!l||l==='none')return;const c=t.dir>0?limits[0]+(i+.5)*lw:limits[1]-(i+.5)*lw,e=t.dir,q=(a,b)=>{const p=lat(at(s+a*e),1,c+b*e,.018);return p},G0=new THREE.BufferGeometry,v=[q(-2.5,-.62),q(-2.5,.62),q(2.5,.62),q(2.5,-.62)];G0.setAttribute('position',new THREE.Float32BufferAttribute([...v[0],...v[1],...v[2],...v[0],...v[2],...v[3]],3));G0.setAttribute('normal',new THREE.Float32BufferAttribute(Array(6).fill([0,1,0]).flat(),3));G0.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,0,1,1,0,1],2));const h=new THREE.Mesh(G0,arrowMat(l));h.receiveShadow=true;g.add(h)})}
